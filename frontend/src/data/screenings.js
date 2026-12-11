@@ -37,8 +37,8 @@ export const screenings = [
   {
     slug: 'schizophrenia',
     eyebrow: 'IN YOUR OWN WORDS',
-    title: 'Schizophrenia-related Text',
-    description: 'Explore an experimental text classifier trained on Reddit community posts.',
+    title: 'Schizophrenia-related Screening',
+    description: 'Explore an experimental text classifier trained on Reddit community posts and eeg data.',
     detail: 'Paragraph input · Experimental classifier',
     tone: 'sage',
     illustration: schizophreniaIllustration,
