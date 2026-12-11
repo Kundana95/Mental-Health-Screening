@@ -1,0 +1,153 @@
+{
+  "model_type": "logistic regression on features digitized from EEG page images (frequency + calibrated amplitude)",
+  "classes": {
+    "0": "healthy control research group",
+    "1": "schizophrenia research group"
+  },
+  "feature_cols": [
+    "complexity_iqr",
+    "complexity_med",
+    "mobility_hz_iqr",
+    "mobility_hz_med",
+    "peak_freq_iqr",
+    "peak_freq_med",
+    "rel_alpha_iqr",
+    "rel_alpha_med",
+    "rel_beta_iqr",
+    "rel_beta_med",
+    "rel_delta_iqr",
+    "rel_delta_med",
+    "rel_theta_iqr",
+    "rel_theta_med",
+    "zcr_per_s_iqr",
+    "zcr_per_s_med",
+    "amp_dispersion",
+    "logamp_uv_median",
+    "logamp_uv_p90",
+    "is_bipolar"
+  ],
+  "required_user_inputs": {
+    "sensitivity_uv_per_mm": "printed on the report, e.g. 7",
+    "paper_speed_mm_per_s": "printed on the report, usually 30",
+    "page_seconds": "seconds shown on one page, usually 10",
+    "montage": "'bipolar' (longitudinal double banana) or 'referential'"
+  },
+  "calibration": "log_uV = log_px + log(sensitivity / (crop_width_px / (page_seconds * paper_speed)))",
+  "image_preprocessing": {
+    "input_h": 384,
+    "input_w": 640,
+    "work_width": 1500,
+    "bg_kernel": 31,
+    "thresh_min": 150,
+    "thresh_max": 210,
+    "deskew_max_deg": 3.0,
+    "deskew_step_deg": 0.25,
+    "grid_line_frac": 0.25,
+    "min_trace_width_frac": 0.15,
+    "crop_margin_px": 6,
+    "target_line_px": 1.0,
+    "crop_col_frac": 0.4
+  },
+  "feature_settings": {
+    "page_sec_default": 10.0,
+    "bands": {
+      "delta": [
+        1,
+        4
+      ],
+      "theta": [
+        4,
+        8
+      ],
+      "alpha": [
+        8,
+        13
+      ],
+      "beta": [
+        13,
+        30
+      ]
+    },
+    "total_band": [
+      1,
+      30
+    ],
+    "max_nan_frac": 0.3,
+    "min_valid_traces": 10
+  },
+  "checks": {
+    "min_width_px": 800,
+    "min_blur_score": 126.73339213994136,
+    "trace_rows_range": [
+      15,
+      23
+    ],
+    "min_crop_frac_w": 0.5,
+    "max_features_out_of_range": 3
+  },
+  "ood_low": {
+    "complexity_iqr": 0.10583609638670155,
+    "complexity_med": 1.8950925021684688,
+    "mobility_hz_iqr": 0.46878257256376393,
+    "mobility_hz_med": 3.5628032703404724,
+    "peak_freq_iqr": 0.0,
+    "peak_freq_med": 2.0,
+    "rel_alpha_iqr": 0.13094232298865763,
+    "rel_alpha_med": -3.496716905204049,
+    "rel_beta_iqr": 0.13746911405640927,
+    "rel_beta_med": -4.1744403623562665,
+    "rel_delta_iqr": 0.07082628693707581,
+    "rel_delta_med": -1.9882038954293193,
+    "rel_theta_iqr": 0.12492862217617232,
+    "rel_theta_med": -2.664361318069733,
+    "zcr_per_s_iqr": 0.9097500000000002,
+    "zcr_per_s_med": 5.95975,
+    "amp_dispersion": 0.10820485049583885,
+    "logamp_uv_median": 0.9641065091743416,
+    "logamp_uv_p90": 1.2141044828447345,
+    "is_bipolar": 0.0
+  },
+  "ood_high": {
+    "complexity_iqr": 4.068979927983525,
+    "complexity_med": 6.018749397496858,
+    "mobility_hz_iqr": 6.172576963764427,
+    "mobility_hz_med": 11.0627083406481,
+    "peak_freq_iqr": 10.029168538561027,
+    "peak_freq_med": 11.5,
+    "rel_alpha_iqr": 2.504028335779424,
+    "rel_alpha_med": -0.3425032081726895,
+    "rel_beta_iqr": 2.028585275671576,
+    "rel_beta_med": -1.8950306656548908,
+    "rel_delta_iqr": 1.438144004812199,
+    "rel_delta_med": -0.14764025435069306,
+    "rel_theta_iqr": 1.0887335008646384,
+    "rel_theta_med": -1.1842081026788045,
+    "zcr_per_s_iqr": 8.820125000000008,
+    "zcr_per_s_med": 18.970750000000045,
+    "amp_dispersion": 0.6104949828567748,
+    "logamp_uv_median": 2.4689935552808513,
+    "logamp_uv_p90": 3.035389246708128,
+    "is_bipolar": 1.0
+  },
+  "decision": {
+    "threshold": 0.5,
+    "abstain_margin": 0.1,
+    "aggregate_multiple_pages": "mean score"
+  },
+  "validation": {
+    "method": "7-fold stratified participant-grouped CV, 28 participants (IPN Warsaw, RepOD)",
+    "participant_level": {
+      "balanced_accuracy": 0.6071,
+      "auc": 0.6173,
+      "p_auc_vs_chance": 0.1506
+    },
+    "single_page_level": {
+      "balanced_accuracy": 0.556,
+      "auc": 0.5737
+    },
+    "better_than_chance": false,
+    "real_hospital_reports": "NOT validated",
+    "known_confound": "amplitude differences may reflect recording conditions, not only diagnosis"
+  },
+  "disclaimer": "Experimental research prototype. Output describes similarity to one small research dataset, not a diagnosis or a probability of having schizophrenia."
+}

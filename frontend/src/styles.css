@@ -285,3 +285,53 @@ h1, h2 { font-family: var(--serif); font-weight: 400; letter-spacing: -.025em; c
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+/* Scoped only to the schizophrenia screening page. */
+.container.assessment-page.schizophrenia-dual {
+  width: min(1500px, calc(100% - 96px));
+  max-width: none;
+}
+@media (max-width: 850px) {
+  .container.assessment-page.schizophrenia-dual {
+    width: calc(100% - 52px);
+  }
+}
+@media (max-width: 580px) {
+  .container.assessment-page.schizophrenia-dual {
+    width: calc(100% - 36px);
+  }
+}
+.schizophrenia-dual .schizo-input-grid,
+.schizophrenia-dual .schizo-result-grid.has-eeg {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start;
+}
+.schizophrenia-dual .schizo-card { min-width: 0; }
+.schizophrenia-dual .schizo-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.schizophrenia-dual .schizo-step { display: inline-grid; place-items: center; width: 40px; height: 40px; background: #e4efe7; color: #416752; border-radius: 12px; font-weight: 700; }
+.schizophrenia-dual .schizo-tag { background: #f0f3ec; border-radius: 20px; padding: 6px 12px; color: #4c6e5f; font-size: 12px; font-weight: 600; }
+.schizophrenia-dual .schizo-drop { display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; padding: 26px 14px; border: 1px dashed #8da99a; border-radius: 14px; color: #4a7366; background: #f8faf5; }
+.schizophrenia-dual .schizo-drop.is-dragging { background: #e4efe7; border-color: #416752; }
+.schizophrenia-dual .schizo-upload-icon { font-size: 34px; line-height: 1; }
+.schizophrenia-dual .schizo-drop span:not(.schizo-upload-icon), .schizophrenia-dual .schizo-drop small { font-size: 12px; }
+.schizophrenia-dual .schizo-model { color: #667c72; font-size: 12px; margin: 20px 0 0; }
+.schizophrenia-dual .schizo-warning { color: #5e7468; background: #f0f3ec; border-radius: 10px; padding: 12px; font-size: 12px; line-height: 1.6; margin: 14px 0; }
+.schizophrenia-dual .schizo-files { display: grid; gap: 8px; margin-top: 14px; }
+.schizophrenia-dual .schizo-file { display: flex; gap: 12px; align-items: center; padding: 8px; border: 1px solid #d5dfd5; border-radius: 8px; color: #3e5851; font-size: 12px; }
+.schizophrenia-dual .schizo-file img { width: 76px; height: 48px; object-fit: contain; border-radius: 4px; background: #fffefa; }
+.schizophrenia-dual .schizo-file button { margin-left: auto; cursor: pointer; border: 0; background: transparent; text-decoration: underline; color: #4a7366; font: inherit; }
+.schizophrenia-dual .schizo-calibration { margin-top: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.schizophrenia-dual .schizo-calibration h3, .schizophrenia-dual .schizo-calibration p, .schizophrenia-dual .schizo-confirm { grid-column: 1 / -1; }
+.schizophrenia-dual .schizo-calibration h3 { color: #3e5851; margin: 0; font-size: 17px; }
+.schizophrenia-dual .schizo-calibration p { font-size: 12px; color: #667c72; margin: 0; }
+.schizophrenia-dual .schizo-calibration label { margin: 0; font-size: 12px; }
+.schizophrenia-dual .schizo-calibration input:not([type=checkbox]), .schizophrenia-dual .schizo-calibration select { display: block; width: 100%; min-width: 0; margin-top: 6px; padding: 10px; border: 1px solid #d5dfd5; border-radius: 8px; background: #fffefa; color: #3e5851; font: inherit; }
+.schizophrenia-dual .schizo-confirm { display: flex; gap: 9px; align-items: flex-start; line-height: 1.6; }
+.schizophrenia-dual .schizo-confirm input { margin-top: 3px; accent-color: #416752; }
+.schizophrenia-dual .schizo-privacy { margin-top: 22px; }
+.schizophrenia-dual .schizo-actions { justify-content: center; }
+.schizophrenia-dual .schizo-error { color: #92563e; margin: 12px 0; font-size: 14px; }
+.schizophrenia-dual .schizo-prediction { font-size: 17px; line-height: 1.5; font-weight: 700; color: #416752; }
+.schizophrenia-dual .schizo-result-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+@media (max-width: 780px) {
+  .schizophrenia-dual .schizo-input-grid, .schizophrenia-dual .schizo-result-grid.has-eeg { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,152 +1,303 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '../components/SiteLink.jsx';
-import { analyzeText, CLASSIFICATION_COPY, MAX_TEXT_LENGTH, validateText } from '../lib/schizophrenia.js';
+import { analyzeText, MAX_TEXT_LENGTH, validateText } from '../lib/schizophrenia.js';
+
+const MAX_FILES = 5;
+const MAX_BYTES = 5 * 1024 * 1024;
+const EMPTY_SETTINGS = { sensitivity_uv_per_mm: '', paper_speed_mm_per_s: '', page_seconds: '', montage: '' };
+const EEG_WARNING = 'Research demonstration only. Performance better than chance has not been established, and the model has not been validated on real hospital EEG reports. Do not use this result to make medical decisions.';
+const TEXT_LABELS = {
+  schizophrenia_community: 'Text resembles the schizophrenia-related research community.',
+  general_community: 'Text resembles the general research community.',
+};
+const EEG_LABELS = {
+  healthy: 'EEG pattern resembles the healthy control research group.',
+  schizophrenia: 'EEG pattern resembles the schizophrenia research group.',
+  unable: 'Unable to reliably classify the uploaded EEG image.',
+};
+
+function ImagePreview({ file }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+  return url ? <img src={url} alt="Selected EEG waveform preview" /> : null;
+}
+
+async function analyzeEEG(files, settings, signal) {
+  const body = new FormData();
+  files.forEach(file => body.append('files', file, 'page' + (file.name.match(/\.(png|jpe?g)$/i)?.[0] || '.png')));
+  Object.entries(settings).forEach(([key, value]) => body.append(key, value));
+  const response = await fetch('/api/schizophrenia/eeg/analyze', {
+    method: 'POST', body, signal, cache: 'no-store',
+  });
+  if (!response.ok) {
+    let detail;
+    try { detail = (await response.json()).detail; } catch {}
+    throw new Error(typeof detail === 'string' ? detail : `EEG service unavailable (HTTP ${response.status}).`);
+  }
+  const result = await response.json();
+  if (!result || !Object.hasOwn(EEG_LABELS, result.result)) throw new Error('Unexpected EEG response.');
+  return result;
+}
 
 export default function SchizophreniaAssessment() {
   const [text, setText] = useState('');
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const request = useRef(null);
+  const [files, setFiles] = useState([]);
+  const [settings, setSettings] = useState({ ...EMPTY_SETTINGS });
+  const [confirmed, setConfirmed] = useState(false);
+  const [fileError, setFileError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [textState, setTextState] = useState(null);
+  const [eegState, setEegState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const active = useRef(null);
   const textarea = useRef(null);
-  const resultPanel = useRef(null);
+  const fileInput = useRef(null);
+  const results = useRef(null);
   const characterCount = Array.from(text).length;
 
   useEffect(() => () => {
-    request.current?.abort();
-    request.current = null;
+    active.current?.abort();
+    active.current = null;
   }, []);
 
-  useEffect(() => {
-    if (result) resultPanel.current?.focus();
-  }, [result]);
-
-  function updateText(event) {
-    setText(event.target.value);
-    setResult(null);
-    setError(null);
+  function clearResults() {
+    setTextState(null);
+    setEegState(null);
+    setFormError('');
   }
 
-  function clearText() {
+  function addFiles(incoming) {
+    if (busy) return;
+    const candidates = Array.from(incoming || []);
+    if (!candidates.length) return;
+    if (files.length + candidates.length > MAX_FILES) {
+      setFileError('Select no more than five EEG images.');
+      return;
+    }
+    if (candidates.some(file => !/\.(png|jpe?g)$/i.test(file.name) || file.size === 0 || file.size > MAX_BYTES)) {
+      setFileError('Use non-empty JPG, JPEG or PNG images up to 5 MB each.');
+      return;
+    }
+    setFiles(old => [...old, ...candidates]);
+    setConfirmed(false);
+    setFileError('');
+    clearResults();
+  }
+
+  function removeFile(index) {
+    setFiles(old => old.filter((_, i) => i !== index));
+    setConfirmed(false);
+    setFileError('');
+    clearResults();
+  }
+
+  function updateSetting(key, value) {
+    setSettings(old => ({ ...old, [key]: value }));
+    setConfirmed(false);
+    clearResults();
+  }
+
+  function reset() {
     setText('');
-    setResult(null);
-    setError(null);
+    setFiles([]);
+    setSettings({ ...EMPTY_SETTINGS });
+    setConfirmed(false);
+    setFileError('');
+    if (fileInput.current) fileInput.current.value = '';
+    clearResults();
     textarea.current?.focus();
-  }
-
-  function retakeScreening() {
-    setText('');
-    setResult(null);
-    setError(null);
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (request.current) return;
-    setResult(null);
-    const validationError = validateText(text);
-    if (validationError) {
-      setError({ kind: 'validation', message: validationError });
+    if (active.current) return;
+    clearResults();
+    const invalid = validateText(text);
+    if (invalid) {
+      setFormError(invalid);
       textarea.current?.focus();
+      return;
+    }
+    if (files.length && (
+      !confirmed || !['bipolar', 'referential'].includes(settings.montage) ||
+      ['sensitivity_uv_per_mm', 'paper_speed_mm_per_s', 'page_seconds'].some(key =>
+        !settings[key] || !Number.isFinite(Number(settings[key])) || Number(settings[key]) <= 0)
+    )) {
+      setFormError('Enter the actual EEG calibration values and confirm the research-use conditions.');
       return;
     }
 
     const controller = new AbortController();
-    request.current = controller;
-    setError(null);
-    setIsAnalyzing(true);
-    let timedOut = false;
-    const timeout = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 30000);
+    active.current = controller;
+    setBusy(true);
+    setTextState({ status: 'loading' });
+    if (files.length) setEegState({ status: 'loading' });
 
-    try {
-      const analysis = await analyzeText(text, { signal: controller.signal });
-      if (request.current === controller) setResult(analysis);
-    } catch (failure) {
-      if (request.current !== controller) return;
-      setError(timedOut
-        ? { kind: 'unavailable', message: 'Text analysis took too long. Please try again in a moment.' }
-        : { kind: failure.kind || 'service', message: failure.message });
-    } finally {
-      clearTimeout(timeout);
-      if (request.current === controller) {
-        request.current = null;
-        setIsAnalyzing(false);
+    async function run(task, update, timeoutMs, fallback) {
+      const child = new AbortController();
+      const abort = () => child.abort();
+      controller.signal.addEventListener('abort', abort, { once: true });
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; child.abort(); }, timeoutMs);
+      try {
+        const value = await task(child.signal);
+        if (active.current === controller) update({ status: 'done', value });
+      } catch (error) {
+        if (active.current === controller) {
+          update({ status: 'error', message: timedOut ? 'Analysis timed out. Please try again.' : error.message || fallback });
+        }
+      } finally {
+        clearTimeout(timer);
+        controller.signal.removeEventListener('abort', abort);
       }
+    }
+
+    const tasks = [run(signal => analyzeText(text, { signal }), setTextState, 60000, 'Text analysis failed.')];
+    if (files.length) {
+      tasks.push(run(signal => analyzeEEG(files, settings, signal), setEegState, 120000, 'EEG analysis failed.'));
+    }
+    await Promise.allSettled(tasks);
+    if (active.current === controller) {
+      active.current = null;
+      setBusy(false);
+      results.current?.scrollIntoView({ block: 'nearest' });
     }
   }
 
+  const showResults = textState || eegState;
   return (
-    <main className="assessment-page text-classifier-page container">
+    <main className="assessment-page text-classifier-page container schizophrenia-dual">
       <Link className="text-classifier-back" to="/">← Back to home</Link>
       <header className="assessment-heading">
         <p className="eyebrow">A THOUGHTFUL SPACE TO CHECK IN</p>
-        <h1>Schizophrenia-related Text Screening</h1>
+        <h1>Schizophrenia-related Screening</h1>
         <p className="screening-quote">“Your experiences deserve to be heard with care and understanding.”</p>
       </header>
 
-      <div className="text-classifier-layout">
-        <div className="text-classifier-main">
-          <aside className="text-classifier-notice">
-            <p>This experimental text screening is not a clinical assessment or diagnosis. A category cannot establish or rule out schizophrenia. For concerns, speak with a qualified mental-health professional.</p>
-          </aside>
+      <aside className="text-classifier-notice">
+        <p>These experimental research classifiers cannot establish or rule out schizophrenia. They are not a clinical assessment or diagnosis. For concerns, speak with a qualified mental-health professional.</p>
+      </aside>
 
-          <form className="assessment-form text-classifier-form" onSubmit={handleSubmit} noValidate aria-busy={isAnalyzing}>
-            <h2>What would you like to share?</h2>
-            <p className="text-classifier-intro">Enter a paragraph in your own words. Share only what you feel comfortable sending for analysis.</p>
+      <form onSubmit={handleSubmit} noValidate aria-busy={busy}>
+        <div className="schizo-input-grid">
+          <section className="assessment-form text-classifier-form schizo-card">
+            <div className="schizo-card-top"><span className="schizo-step">01</span><span className="schizo-tag">Required</span></div>
+            <h2>Text Screening</h2>
+            <p className="text-classifier-intro">Share a paragraph in your own words.</p>
             <label htmlFor="schizophrenia-text">Your paragraph</label>
-            <textarea
-              ref={textarea}
-              id="schizophrenia-text"
-              value={text}
-              onChange={updateText}
-              placeholder="Write your paragraph here…"
-              rows={9}
-              required
-              disabled={isAnalyzing}
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby={`text-character-count text-privacy${error?.kind === 'validation' ? ' text-analysis-error' : ''}`}
-              aria-invalid={error?.kind === 'validation' || characterCount > MAX_TEXT_LENGTH ? true : undefined}
-            />
+            <textarea id="schizophrenia-text" ref={textarea} value={text} rows={9} required disabled={busy}
+              onChange={event => { setText(event.target.value); clearResults(); }}
+              placeholder="Write your paragraph here…" autoComplete="off" spellCheck={false}
+              aria-describedby="text-character-count"
+              aria-invalid={characterCount > MAX_TEXT_LENGTH || undefined} />
             <p id="text-character-count" className={`text-character-count${characterCount > MAX_TEXT_LENGTH ? ' text-character-count--invalid' : ''}`}>
               {characterCount.toLocaleString('en-US')} / 4,000 characters
             </p>
-            <div className="text-classifier-privacy" id="text-privacy">
-              <h3>Privacy</h3>
-              <p>Your text is sent to the analysis service when you select Analyze Text. It stays in this page’s memory until you clear it or leave. Mindful does not save it in browser storage or retain submissions in the backend. Avoid names, contact details, and other identifying information.</p>
-            </div>
-            <div className="text-classifier-actions">
-              <button className="button button--primary" type="submit" disabled={isAnalyzing}>
-                {isAnalyzing ? 'Analyzing…' : 'Analyze Text'}
-              </button>
-              <button className="button button--outline" type="button" onClick={clearText} disabled={isAnalyzing || !text}>
-                Clear text
-              </button>
-            </div>
-            {isAnalyzing && <p className="text-classifier-progress" role="status">Analyzing your text. This may take a moment.</p>}
-          </form>
+            <button className="button button--outline" type="button" disabled={busy || !text}
+              onClick={() => { setText(''); clearResults(); textarea.current?.focus(); }}>Clear text</button>
+            <p className="schizo-model">MentalBERT V6 · Experimental text classifier</p>
+          </section>
 
-          {error && (
-            <div className="assessment-message assessment-message--error" id="text-analysis-error" role="alert">
-              <h2>{error.kind === 'validation' ? 'Please review your text' : error.kind === 'unavailable' ? 'Analysis unavailable' : 'Analysis could not be completed'}</h2>
-              <p>{error.message}</p>
+          <section className="assessment-form text-classifier-form schizo-card">
+            <div className="schizo-card-top"><span className="schizo-step">02</span><span className="schizo-tag">Optional</span></div>
+            <h2>EEG Screening</h2>
+            <p className="text-classifier-intro">Add de-identified research EEG waveform images for a separate experimental analysis.</p>
+            <p className="schizo-warning">{EEG_WARNING}</p>
+            <div className={`schizo-drop${dragging ? ' is-dragging' : ''}`}
+              onDragOver={event => { event.preventDefault(); if (!busy) setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={event => { event.preventDefault(); setDragging(false); addFiles(event.dataTransfer.files); }}>
+              <span className="schizo-upload-icon" aria-hidden="true">↑</span>
+              <strong>Upload EEG waveform images</strong>
+              <span>Drag and drop or browse files</span>
+              <button className="button button--outline" type="button" disabled={busy}
+                onClick={() => fileInput.current?.click()}>Browse files</button>
+              <input ref={fileInput} type="file" accept=".png,.jpg,.jpeg" multiple hidden disabled={busy}
+                onChange={event => { addFiles(event.target.files); event.target.value = ''; }} />
+              <small>PNG, JPG, JPEG · Up to 5 pages · 5 MB each</small>
             </div>
-          )}
-
-          {result && <section className="screening-results" aria-labelledby="text-result-heading" ref={resultPanel} tabIndex={-1}>
-            <h2 id="text-result-heading">Screening Results</h2>
-            <article className="screening-result-card" role="status" aria-live="polite" aria-atomic="true">
-              <h3>{CLASSIFICATION_COPY[result.category]}</h3>
-            </article>
-            <p className="screening-results__disclaimer">This experimental text classification is not a clinical diagnosis and does not determine whether you have a mental-health condition. Seek professional assessment for concerns.</p>
-            <button className="button button--outline screening-results__retake" type="button" onClick={retakeScreening}>Retake Screening</button>
-          </section>}
+            {fileError && <p className="schizo-error" role="alert">{fileError}</p>}
+            {!!files.length && <>
+              <div className="schizo-files">
+                {files.map((file, index) => <div className="schizo-file" key={`${file.name}-${index}`}>
+                  <ImagePreview file={file} />
+                  <span>Page {index + 1}</span>
+                  <button type="button" disabled={busy} onClick={() => removeFile(index)} aria-label={`Remove EEG page ${index + 1}`}>Remove</button>
+                </div>)}
+              </div>
+              <div className="schizo-calibration">
+                <h3>Report calibration</h3>
+                <p>Use the values on the original research image; do not guess.</p>
+                {[
+                  ['sensitivity_uv_per_mm', 'Sensitivity (µV/mm)'],
+                  ['paper_speed_mm_per_s', 'Paper speed (mm/s)'],
+                  ['page_seconds', 'Page duration (seconds)'],
+                ].map(([key, label]) => <label key={key}>{label}
+                  <input type="number" min="0.001" step="any" value={settings[key]} disabled={busy}
+                    onChange={event => updateSetting(key, event.target.value)} />
+                </label>)}
+                <label>Montage
+                  <select value={settings.montage} disabled={busy} onChange={event => updateSetting('montage', event.target.value)}>
+                    <option value="">Select montage</option>
+                    <option value="bipolar">Bipolar</option>
+                    <option value="referential">Referential</option>
+                  </select>
+                </label>
+                <label className="schizo-confirm">
+                  <input type="checkbox" checked={confirmed} disabled={busy} onChange={event => { setConfirmed(event.target.checked); clearResults(); }} />
+                  <span>I confirm these are de-identified research images from the same participant, with the same stated settings.</span>
+                </label>
+              </div>
+            </>}
+            <p className="schizo-model">EEG Waveform Model V2 · Research prototype</p>
+          </section>
         </div>
+        <div className="text-classifier-privacy schizo-privacy">
+          <h3>Privacy</h3>
+          <p>Text and selected images are sent to the local analysis services only when you submit. Avoid personal identifiers, and use only de-identified research images. Clearing the form or leaving this page removes the inputs from this page’s memory.</p>
+        </div>
+        {formError && <p className="schizo-error" role="alert">{formError}</p>}
+        <div className="text-classifier-actions schizo-actions">
+          <button className="button button--primary" type="submit" disabled={busy}>
+            {busy ? 'Analyzing…' : 'Analyze Screening'}
+          </button>
+          <button className="button button--outline" type="button" disabled={busy} onClick={reset}>Clear all</button>
+        </div>
+      </form>
 
-      </div>
+      {showResults && <section className="screening-results" ref={results} aria-labelledby="schizo-results-heading">
+        <h2 id="schizo-results-heading">Screening Results</h2>
+        <div className={`schizo-result-grid${eegState ? ' has-eeg' : ''}`}>
+          {textState && <article className="screening-result-card" aria-live="polite">
+            <h3>Text Analysis Result</h3>
+            <p className="schizo-model">MentalBERT V6</p>
+            {textState.status === 'loading' && <p>Analyzing text…</p>}
+            {textState.status === 'error' && <p className="schizo-error" role="alert">{textState.message}</p>}
+            {textState.status === 'done' && <p className="schizo-prediction">{TEXT_LABELS[textState.value.category]}</p>}
+            <p>Text category similarity is not a diagnosis and cannot establish or rule out schizophrenia.</p>
+          </article>}
+          {eegState && <article className="screening-result-card" aria-live="polite">
+            <h3>EEG Analysis Result</h3>
+            <p className="schizo-model">EEG Waveform Model V2</p>
+            {eegState.status === 'loading' && <p>Analyzing EEG images…</p>}
+            {eegState.status === 'error' && <p className="schizo-error" role="alert">{eegState.message}</p>}
+            {eegState.status === 'done' && <>
+              <p className="schizo-prediction">{EEG_LABELS[eegState.value.result]}</p>
+              <p>Pages accepted: {eegState.value.pages_accepted} · Rejected: {eegState.value.pages_rejected}</p>
+              {eegState.value.pages?.filter(page => !page.accepted).map((page, index) =>
+                <p key={index}>Rejected page: {page.reasons?.join('; ') || 'Compatibility checks failed.'}</p>)}
+            </>}
+            <p className="schizo-warning">{EEG_WARNING}</p>
+          </article>}
+        </div>
+        <p className="screening-results__disclaimer">These results are independent research outputs, not a combined diagnosis. Consult a qualified mental-health professional for health concerns.</p>
+        <button className="button button--outline screening-results__retake" type="button" onClick={reset} disabled={busy}>Retake Screening</button>
+      </section>}
     </main>
   );
 }

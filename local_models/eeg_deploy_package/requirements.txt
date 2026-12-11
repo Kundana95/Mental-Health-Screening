@@ -1,0 +1,11 @@
+# Built and tested in Google Colab with Python 3.13.18
+# Keep scikit-learn at exactly this version: the saved model may not load correctly otherwise.
+numpy==2.4.6
+pandas==2.2.3
+scipy==1.16.3
+scikit-learn==1.6.1
+joblib==1.6.0
+opencv-python-headless>=4.8
+fastapi==0.167.0
+python-multipart==0.0.34
+uvicorn==0.56.0

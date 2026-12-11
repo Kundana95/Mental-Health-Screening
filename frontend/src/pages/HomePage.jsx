@@ -29,7 +29,7 @@ export default function HomePage() {
         <div className="dashboard-intro__copy">
           <p className="eyebrow">MENTAL HEALTH SCREENING</p>
           <h1>Mindful</h1>
-          <p className="dashboard-intro__tagline">Explore four screening and text-classification modules in one place.</p>
+          <p className="dashboard-intro__tagline">Explore four screening modules in one place.</p>
           <a className="button button--primary dashboard-intro__button" href="#screenings">Explore screenings ↓</a>
         </div>
       </header>
@@ -40,7 +40,7 @@ export default function HomePage() {
             <p className="eyebrow">FOUR MODULES</p>
             <h2 id="screenings-title">Explore screenings</h2>
           </div>
-          <p className="section-intro">Choose a module to open its questionnaire or text-classification page.</p>
+          <p className="section-intro">Choose a module to test your mental health.</p>
         </div>
         <div className="screening-grid">
           {screenings.map((screening) => <ScreeningCard key={screening.slug} screening={screening} />)}
@@ -54,7 +54,7 @@ export default function HomePage() {
       <section className="dashboard-about container" id="about" aria-labelledby="about-title">
         <div className="dashboard-about__inner">
           <h2 id="about-title">About Mindful</h2>
-          <p>Mindful brings four mental-health screening and text-classification modules together in one place. It offers a simple, welcoming space for reflection through questionnaires and text-based input, with results presented carefully and responsibly. Each module is designed to be easy to explore while keeping clear that screening results are not a diagnosis or a substitute for professional care.</p>
+          <p>Mindful brings four mental-health screening modules together in one place. It offers a simple, welcoming space for reflection through questionnaires and text-based input, with results presented carefully and responsibly. Each module is designed to be easy to explore while keeping clear that screening results are not a diagnosis or a substitute for professional care.</p>
         </div>
       </section>
 
