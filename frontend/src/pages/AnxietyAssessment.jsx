@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { Link } from '../components/SiteLink.jsx';
+import IndividualReport from '../components/IndividualReport.jsx';
+import IndividualContextForm from '../components/IndividualContextForm.jsx';
+import ExternalAIConsent from '../components/ExternalAIConsent.jsx';
 import {
   ANXIETY_CHOICES,
   ANXIETY_QUESTIONS,
@@ -9,6 +12,9 @@ import {
 
 export default function AnxietyAssessment() {
   const [responses, setResponses] = useState(() => Array(7).fill(null));
+  const [context, setContext] = useState({});
+  const [ageGroup, setAgeGroup] = useState('');
+  const [externalAIConsent, setExternalAIConsent] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -21,6 +27,9 @@ export default function AnxietyAssessment() {
 
   function retakeScreening() {
     setResponses(Array(7).fill(null));
+    setContext({});
+    setAgeGroup('');
+    setExternalAIConsent(false);
     setResult(null);
     setError(null);
   }
@@ -38,7 +47,7 @@ export default function AnxietyAssessment() {
     setResult(null);
     setIsSubmitting(true);
     try {
-      setResult(await analyzeAnxiety(responses));
+      setResult(await analyzeAnxiety(responses, { context, ageGroup, externalLLMConsent: externalAIConsent }));
     } catch (failure) {
       setError({ kind: failure.kind || 'service', message: failure.message });
     } finally {
@@ -77,6 +86,12 @@ export default function AnxietyAssessment() {
             </div>
           </fieldset>
         ))}
+        <IndividualContextForm module="academic_anxiety" answers={context}
+          onChange={(key, value) => setContext(previous => ({ ...previous, [key]: value }))}
+          disabled={isSubmitting} />
+        <ExternalAIConsent individual mode="individual" ageGroup={ageGroup}
+          onAgeGroupChange={value => { setAgeGroup(value || ''); setExternalAIConsent(false); }}
+          checked={externalAIConsent} onChange={setExternalAIConsent} disabled={isSubmitting} />
         <div className="assessment-submit-row">
           <button className="button button--primary" type="submit" disabled={!isComplete || isSubmitting}>
             {isSubmitting ? 'Preparing estimate…' : 'View screening estimate'}
@@ -88,11 +103,8 @@ export default function AnxietyAssessment() {
       {error && <p className="assessment-message assessment-message--error" role="alert">{error.message}</p>}
       {result && (
         <section className="screening-results" aria-labelledby="anxiety-result-heading">
-          <h2 id="anxiety-result-heading">Screening Results</h2>
-          <article className="screening-result-card" role="status">
-            <h3>{result.category}</h3>
-          </article>
-          <p className="screening-results__disclaimer">This experimental result is not a diagnosis and cannot establish or rule out an anxiety disorder. Seek professional assessment for concerns.</p>
+          <h2 id="anxiety-result-heading" className="sr-only">Screening Results</h2>
+          <IndividualReport report={result.report} markdown={result.reportMarkdown} expectedModule="academic_anxiety" />
           <button className="button button--outline screening-results__retake" type="button" onClick={retakeScreening}>Retake Screening</button>
         </section>
       )}

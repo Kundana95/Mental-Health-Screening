@@ -26,6 +26,9 @@ class TestAnxietyApi(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["category"], "Mild Anxiety")
         self.assertEqual(response.json()["limitations"], list(LIMITATIONS))
+        self.assertEqual(response.json()["report"]["module"], "academic_anxiety")
+        self.assertEqual(len(response.json()["report"]["sections"]), 7)
+        self.assertIn("Screening Summary", response.json()["report_markdown"])
         classifier.analyze.assert_called_once_with([0, 1, 2, 3, 0, 1, 2])
 
     def test_real_model_handles_a_synthetic_http_submission(self):
@@ -39,6 +42,39 @@ class TestAnxietyApi(unittest.TestCase):
             ("Minimal Anxiety", "Mild Anxiety", "Moderate Anxiety", "Severe Anxiety"),
         )
         self.assertIn("not a clinical diagnosis", response.json()["limitations"][0])
+
+    def test_optional_context_personalizes_report_without_changing_model_answers(self):
+        classifier = Mock()
+        classifier.analyze.return_value = {"category": "Mild Anxiety", "limitations": list(LIMITATIONS)}
+        context = {"impact": "Studies or work", "support_preference": "Someone to talk with"}
+        with patch("modules.anxiety.api.classifier_dependency", return_value=classifier):
+            response = self.client.post("/api/anxiety/analyze", json={"responses": [0, 1, 2, 3, 0, 1, 2], "context": context})
+        self.assertEqual(response.status_code, 200)
+        classifier.analyze.assert_called_once_with([0, 1, 2, 3, 0, 1, 2])
+        report_text = " ".join(section["text"] for section in response.json()["report"]["sections"])
+        self.assertIn("study or work responsibilities", report_text)
+        self.assertIn("conversation with someone you trust", report_text)
+
+    def test_consent_and_age_reach_the_shared_report_builder(self):
+        classifier = Mock()
+        classifier.analyze.return_value = {"category": "Mild Anxiety", "limitations": []}
+        with patch("modules.anxiety.api.classifier_dependency", return_value=classifier), \
+                patch("modules.anxiety.api.build_individual_model_report",
+                      return_value={"module": "academic_anxiety"}) as report_builder, \
+                patch("modules.anxiety.api.render_individual_model_report", return_value="# report"):
+            response = self.client.post("/api/anxiety/analyze", json={
+                "responses": [0, 1, 2, 3, 0, 1, 2], "age_group": "18–24",
+                "external_llm_consent": True,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(report_builder.call_args.kwargs["age_group"], "18–24")
+        self.assertTrue(report_builder.call_args.kwargs["external_llm_consent"])
+
+    def test_invalid_optional_context_is_rejected_before_model_loading(self):
+        with patch("modules.anxiety.api.classifier_dependency") as dependency:
+            response = self.client.post("/api/anxiety/analyze", json={"responses": [0] * 7, "context": {"reason": "unlisted value"}})
+        self.assertEqual(response.status_code, 422)
+        dependency.assert_not_called()
 
     def test_incomplete_and_invalid_values_are_rejected_clearly(self):
         incomplete = self.client.post("/api/anxiety/analyze", json={"responses": [0, 1, 2, 3, 0, 1]})

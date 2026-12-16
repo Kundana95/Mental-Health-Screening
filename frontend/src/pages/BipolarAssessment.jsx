@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '../components/SiteLink.jsx';
+import IndividualReport from '../components/IndividualReport.jsx';
+import IndividualContextForm from '../components/IndividualContextForm.jsx';
+import ExternalAIConsent from '../components/ExternalAIConsent.jsx';
 import {
   analyzeBipolar,
-  BIPOLAR_CATEGORY_COPY,
   BIPOLAR_QUESTIONS,
   validateBipolarAnswers,
 } from '../lib/bipolar.js';
 
 export default function BipolarAssessment() {
   const [answers, setAnswers] = useState({});
+  const [context, setContext] = useState({});
+  const [ageGroup, setAgeGroup] = useState('');
+  const [externalAIConsent, setExternalAIConsent] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -36,6 +41,9 @@ export default function BipolarAssessment() {
 
   function retakeScreening() {
     setAnswers({});
+    setContext({});
+    setAgeGroup('');
+    setExternalAIConsent(false);
     setResult(null);
     setError(null);
   }
@@ -53,10 +61,10 @@ export default function BipolarAssessment() {
     const timeout = setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 30000);
+    }, externalAIConsent ? 120000 : 30000);
 
     try {
-      const analysis = await analyzeBipolar(answers, { signal: controller.signal });
+      const analysis = await analyzeBipolar(answers, { signal: controller.signal, context, ageGroup, externalLLMConsent: externalAIConsent });
       if (request.current === controller) setResult(analysis);
     } catch (failure) {
       if (request.current !== controller) return;
@@ -117,6 +125,12 @@ export default function BipolarAssessment() {
                 </div>
               );
             })}
+            <IndividualContextForm module="bipolar" answers={context}
+              onChange={(key, value) => setContext(previous => ({ ...previous, [key]: value }))}
+              disabled={isAnalyzing} />
+            <ExternalAIConsent individual mode="individual" ageGroup={ageGroup}
+              onAgeGroupChange={value => { setAgeGroup(value || ''); setExternalAIConsent(false); }}
+              checked={externalAIConsent} onChange={setExternalAIConsent} disabled={isAnalyzing} />
             <div className="assessment-submit-row">
               <button className="button button--primary" type="submit" disabled={!isComplete || isAnalyzing}>
                 {isAnalyzing ? 'Analyzing…' : 'View screening result'}
@@ -128,11 +142,8 @@ export default function BipolarAssessment() {
           {error && <div className="assessment-message assessment-message--error" role="alert"><p>{error.message}</p></div>}
 
           {result && <section className="screening-results" aria-labelledby="bipolar-result-heading" ref={resultPanel} tabIndex={-1}>
-            <h2 id="bipolar-result-heading">Screening Results</h2>
-            <article className="screening-result-card" role="status" aria-live="polite" aria-atomic="true">
-              <h3>{BIPOLAR_CATEGORY_COPY[result.category]}</h3>
-            </article>
-            <p className="screening-results__disclaimer">This experimental result is not a diagnosis and cannot confirm or rule out bipolar disorder. Seek professional assessment for concerns.</p>
+            <h2 id="bipolar-result-heading" className="sr-only">Screening Results</h2>
+            <IndividualReport report={result.report} markdown={result.reportMarkdown} expectedModule="bipolar" />
             <button className="button button--outline screening-results__retake" type="button" onClick={retakeScreening}>Retake Screening</button>
           </section>}
         </div>

@@ -1,0 +1,9 @@
+{"report_mode": "all_in_one", "data_origin": "synthetic", "age_group": "18–24",
+ "phq9_responses": [2,1,3,2,0,1,2,1,0], "gad7_responses": [2,2,1,2,2,1,0],
+ "context_answers": {"age_group": "18–24", "current_status": "Student",
+   "sleep_duration": "5–6 hours", "sleep_quality": "Poor", "stress_level": "High",
+   "physical_activity": "Never", "emotional_support": "Sometimes",
+   "tobacco_use": "No", "alcohol_frequency": "Never"},
+ "bipolar_category": "No Bipolar Indication",
+ "canonical": {"phq9": {"total_score": 12, "severity": "Moderate"},
+               "gad7": {"total_score": 10, "severity": "Moderate"}, "question_9": false}}

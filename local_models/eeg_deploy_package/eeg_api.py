@@ -5,6 +5,19 @@ from pathlib import Path
 from typing import List, Literal
 from contextlib import asynccontextmanager
 import math
+import sys
+import json
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from modules.env_config import load_project_env
+
+load_project_env()
+
+from modules.individual_reporting import build_individual_model_report, render_individual_model_report
+from modules.assessment_context import validate_individual_context, validate_report_age_group
 
 from eeg_inference import load, predict_eeg
 
@@ -64,7 +77,10 @@ def analyze_eeg(
     sensitivity_uv_per_mm: float = Form(...),
     paper_speed_mm_per_s: float = Form(...),
     page_seconds: float = Form(...),
-    montage: Literal["bipolar", "referential"] = Form(...)
+    montage: Literal["bipolar", "referential"] = Form(...),
+    context: str = Form("{}"),
+    age_group: str = Form(""),
+    external_llm_consent: str = Form("false")
 ):
 
     if not 1 <= len(files) <= MAX_FILES:
@@ -84,6 +100,15 @@ def analyze_eeg(
             status_code=400,
             detail="Enter valid positive EEG calibration values."
         )
+
+    try:
+        parsed_context = json.loads(context)
+        parsed_context = validate_individual_context("schizophrenia_eeg", parsed_context)
+        age_group = validate_report_age_group(age_group)
+        if external_llm_consent not in ("true", "false"):
+            raise ValueError("Consent must be true or false.")
+    except (TypeError, ValueError, json.JSONDecodeError):
+        raise HTTPException(status_code=422, detail="Some optional context answers are invalid.") from None
 
     images = []
 
@@ -121,6 +146,13 @@ def analyze_eeg(
             page_seconds=page_seconds,
             montage=montage
         )
+
+        report = build_individual_model_report(
+            "schizophrenia_eeg", result["result"], context=parsed_context,
+            age_group=age_group, external_llm_consent=external_llm_consent == "true",
+        )
+        result["report"] = report
+        result["report_markdown"] = render_individual_model_report(report)
 
         return result
 

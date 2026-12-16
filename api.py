@@ -1,9 +1,16 @@
 """Local API adapter for the existing Mindful assessment scoring logic."""
 
+import logging
+
+from modules.env_config import load_project_env
+
+# Load private project-local settings before modules inspect os.environ.
+load_project_env()
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from modules.assessment_result import (
@@ -13,6 +20,14 @@ from modules.assessment_result import (
 from modules.schizophrenia.api import router as schizophrenia_router
 from modules.bipolar.api import router as bipolar_router
 from modules.anxiety.api import router as anxiety_router
+from modules.unified.api import router as unified_router
+from modules.reporting import (
+    build_screening_report,
+    canonical_results_from_assessment,
+    get_llm_configuration,
+    render_screening_report_markdown,
+    screening_report_for_display,
+)
 
 
 class DepressionAssessmentRequest(BaseModel):
@@ -23,9 +38,12 @@ class DepressionAssessmentRequest(BaseModel):
     phq9_responses: list[StrictInt | None]
     gad7_responses: list[StrictInt | None]
     context_answers: dict[StrictStr, StrictStr | None]
+    external_llm_consent: StrictBool = False
 
 
 MAX_REQUEST_BODY_BYTES = 16 * 1024
+MAX_UNIFIED_REQUEST_BODY_BYTES = 32 * 1024
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Mindful Assessment API",
@@ -44,6 +62,11 @@ app.add_middleware(
 @app.middleware("http")
 async def limit_request_body(request: Request, call_next):
     """Keep the local assessment endpoint's JSON request body small."""
+    body_limit = (
+        MAX_UNIFIED_REQUEST_BODY_BYTES
+        if request.url.path in ("/api/unified/analyze", "/api/unified/submit")
+        else MAX_REQUEST_BODY_BYTES
+    )
     content_length = request.headers.get("content-length")
     if content_length is not None:
         try:
@@ -53,14 +76,14 @@ async def limit_request_body(request: Request, call_next):
                 status_code=400,
                 content={"detail": "Invalid request."},
             )
-        if declared_size < 0 or declared_size > MAX_REQUEST_BODY_BYTES:
+        if declared_size < 0 or declared_size > body_limit:
             return JSONResponse(
                 status_code=413,
                 content={"detail": "Request body is too large."},
             )
 
     body = await request.body()
-    if len(body) > MAX_REQUEST_BODY_BYTES:
+    if len(body) > body_limit:
         return JSONResponse(
             status_code=413,
             content={"detail": "Request body is too large."},
@@ -86,6 +109,31 @@ async def safe_validation_error(request: Request, error: RequestValidationError)
             status_code=422,
             content={"detail": "Invalid anxiety screening submission. Provide exactly seven integer responses from 0 to 3."},
         )
+    if request.url.path == "/api/unified/analyze":
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Invalid text submission. Provide non-empty text of at most 4000 characters."},
+        )
+    if request.url.path == "/api/unified/submit":
+        allowed_fields = {
+            "text", "phq9_responses", "gad7_responses", "context_answers",
+            "bipolar_answers",
+        }
+        fields = sorted({
+            next(
+                (str(part) for part in issue.get("loc", ()) if part in allowed_fields),
+                "unknown_field",
+            )
+            for issue in error.errors()
+        })
+        logger.warning(
+            "unified submission request validation failed (fields=%s)",
+            fields,
+        )
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Invalid unified assessment submission. Review the required fields and try again."},
+        )
     return JSONResponse(
         status_code=422,
         content={"detail": "Invalid assessment submission. Please review your answers."},
@@ -94,7 +142,7 @@ async def safe_validation_error(request: Request, error: RequestValidationError)
 
 @app.post("/api/depression/submit")
 def submit_depression_assessment(payload: DepressionAssessmentRequest):
-    """Validate the assessment and return only its two screening summaries."""
+    """Validate the answers and return a score-free individual screening report."""
     try:
         validate_unified_assessment_submission(
             payload.phq9_responses,
@@ -117,37 +165,53 @@ def submit_depression_assessment(payload: DepressionAssessmentRequest):
             payload.gad7_responses,
             payload.context_answers,
         )
-        questionnaire_results = {}
-        for questionnaire_id in ("PHQ-9", "GAD-7"):
-            questionnaire = assessment_result["questionnaire_results"][questionnaire_id]
-            total_score = questionnaire["total_score"]
-            severity = questionnaire["severity"]
-            if (
-                questionnaire["completion_status"] != "complete"
-                or isinstance(total_score, bool)
-                or not isinstance(total_score, int)
-                or not isinstance(severity, str)
-            ):
-                raise ValueError("The completed result was incomplete.")
-            questionnaire_results[questionnaire_id] = {
-                "total_score": total_score,
-                "severity": severity,
-            }
-    except Exception:
+        canonical = canonical_results_from_assessment(assessment_result)
+        gad7_summary = (
+            "Anxiety-related screening: "
+            f"your responses fell in the {assessment_result['questionnaire_results']['GAD-7']['severity']} range. "
+            "This is a screening result, not a diagnosis."
+        )
+        report = build_screening_report(
+            report_mode="individual_depression",
+            phq9_responses=payload.phq9_responses,
+            gad7_responses=payload.gad7_responses,
+            context_answers=payload.context_answers,
+            canonical_results=canonical,
+            external_llm_consent=payload.external_llm_consent,
+        )
+        supplemental_summary = [gad7_summary] if report["status"] == "complete" else []
+        report_markdown = render_screening_report_markdown(
+            report, supplemental_summary=supplemental_summary
+        )
+        report = screening_report_for_display(report)
+        report["supplemental_summary"] = supplemental_summary
+    except Exception as error:
         # Do not let an unexpected exception include request data in the HTTP
         # response or escape to default traceback logging.
+        logger.error(
+            "depression report generation failed (error_type=%s)",
+            type(error).__name__,
+        )
         raise HTTPException(
-            status_code=500,
-            detail="The assessment could not be processed. Please try again.",
+            status_code=503,
+            detail="The screening report is temporarily unavailable. Please try again later.",
         ) from None
 
     return {
         "status": "received",
         "message": "Your responses were received.",
-        "questionnaire_results": questionnaire_results,
+        "report": report,
+        "report_markdown": report_markdown,
     }
+
+
+@app.get("/api/report/config")
+def report_configuration():
+    """Expose only the active provider name so consent wording is accurate."""
+    return get_llm_configuration()
 
 
 app.include_router(schizophrenia_router)
 app.include_router(bipolar_router)
 app.include_router(anxiety_router)
+app.include_router(unified_router)

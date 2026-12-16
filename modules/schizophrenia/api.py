@@ -3,7 +3,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
 
 from modules.schizophrenia.classifier import (
     MAX_TEXT_LENGTH,
@@ -12,6 +12,8 @@ from modules.schizophrenia.classifier import (
     get_classifier,
     validate_text,
 )
+from modules.individual_reporting import build_individual_model_report, render_individual_model_report
+from modules.assessment_context import validate_individual_context
 
 router = APIRouter(prefix="/api/schizophrenia")
 
@@ -19,6 +21,9 @@ router = APIRouter(prefix="/api/schizophrenia")
 class TextAnalysisRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: StrictStr = Field(min_length=1, max_length=MAX_TEXT_LENGTH)
+    context: dict[str, StrictStr] = Field(default_factory=dict)
+    age_group: Literal["Under 18", "18–24", "25–34", "35–44", "45 and above", "Prefer not to say"] | None = None
+    external_llm_consent: StrictBool = False
 
     @field_validator("text")
     @classmethod
@@ -32,6 +37,8 @@ class TextAnalysisResult(BaseModel):
     category: Literal["general_community", "schizophrenia_community"]
     model_id: str
     limitations: list[str]
+    report: dict[str, object]
+    report_markdown: str
 
 
 def classifier_dependency():
@@ -47,10 +54,24 @@ def classifier_dependency():
 @router.post("/analyze", response_model=TextAnalysisResult)
 def analyze_text(payload: TextAnalysisRequest):
     # Resolve models after body validation so malformed requests always get 422.
+    try:
+        context = validate_individual_context("schizophrenia_text", payload.context)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
     classifier = classifier_dependency()
     try:
         # Construct inside the error boundary, keeping malformed model output private.
-        return TextAnalysisResult(**classifier.analyze(payload.text))
+        result = classifier.analyze(payload.text)
+        report = build_individual_model_report(
+            "schizophrenia_text", result["category"], context=context,
+            submitted_text=payload.text,
+            age_group=payload.age_group, external_llm_consent=payload.external_llm_consent,
+        )
+        return TextAnalysisResult(
+            **result,
+            report=report,
+            report_markdown=render_individual_model_report(report),
+        )
     except InvalidTextError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except ModelsUnavailableError:

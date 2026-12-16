@@ -1,3 +1,6 @@
+import { parseIndividualReport } from './individualReport.js';
+import { validateIndividualContext } from './individualContext.js';
+
 export const BIPOLAR_QUESTIONS = Object.freeze([
   { key: 'Sadness', label: 'How often do you experience sadness?', choices: ['Seldom', 'Sometimes', 'Usually', 'Most-Often'] },
   { key: 'Euphoric', label: 'How often do you experience euphoric mood?', choices: ['Seldom', 'Sometimes', 'Usually', 'Most-Often'] },
@@ -46,16 +49,18 @@ export function validateBipolarAnswers(answers) {
   return '';
 }
 
-export async function analyzeBipolar(answers, { signal } = {}) {
+export async function analyzeBipolar(answers, { signal, context = {}, ageGroup = null, externalLLMConsent = false } = {}) {
   const validationError = validateBipolarAnswers(answers);
   if (validationError) throw new BipolarApiError('validation', validationError);
+  const contextError = validateIndividualContext('bipolar', context);
+  if (contextError) throw new BipolarApiError('validation', contextError);
 
   let response;
   try {
     response = await fetch('/api/bipolar/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(answers),
+      body: JSON.stringify({ ...answers, context, age_group: ageGroup || null, external_llm_consent: externalLLMConsent }),
       signal,
       cache: 'no-store',
     });
@@ -83,5 +88,10 @@ export async function analyzeBipolar(answers, { signal } = {}) {
   if (!result || !Object.hasOwn(BIPOLAR_CATEGORY_COPY, result.category)) {
     throw new BipolarApiError('service', 'We could not read the screening result. Please try again.');
   }
-  return { category: result.category };
+  try {
+    parseIndividualReport(result.report, result.report_markdown, 'bipolar');
+  } catch {
+    throw new BipolarApiError('service', 'We could not read the screening report. Please try again.');
+  }
+  return { category: result.category, report: result.report, reportMarkdown: result.report_markdown };
 }

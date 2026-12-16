@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { individualReport } from './individual-report-fixture.js';
 import {
   analyzeBipolar,
   BIPOLAR_CATEGORY_COPY,
@@ -45,15 +46,32 @@ test('valid requests send values unchanged and expose only the supported categor
     category: 'Bipolar Type 2',
     message: 'private response text',
     limitations: ['screening only'],
+    report: individualReport('bipolar', 'Bipolar Type 2'),
+    report_markdown: '# Synthetic report',
     probability: 0.99,
   }), { status: 200 }));
-  assert.deepEqual(await analyzeBipolar(answers), { category: 'Bipolar Type 2' });
+  const analysis = await analyzeBipolar(answers, { ageGroup: '18–24', externalLLMConsent: true });
+  assert.equal(analysis.category, 'Bipolar Type 2');
+  assert.equal(analysis.report.module, 'bipolar');
+  assert.equal(analysis.reportMarkdown, '# Synthetic report');
   const [url, options] = fetch.mock.calls[0].arguments;
   assert.equal(url, '/api/bipolar/analyze');
   assert.equal(options.method, 'POST');
   assert.equal(options.headers['Content-Type'], 'application/json');
-  assert.deepEqual(JSON.parse(options.body), answers);
+  assert.deepEqual(JSON.parse(options.body), { ...answers, context: {}, age_group: '18–24', external_llm_consent: true });
   assert.equal(options.cache, 'no-store');
+});
+
+test('forwards optional self-reported context outside the bipolar feature inputs', async (t) => {
+  const context = { challenge: 'Talking about my concerns' };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    category: 'Bipolar Type 2', report: individualReport('bipolar', 'Bipolar Type 2'),
+    report_markdown: '# Synthetic report',
+  }), { status: 200 }));
+  await analyzeBipolar(validAnswers(), { context });
+  assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body), {
+    ...validAnswers(), context, age_group: null, external_llm_consent: false,
+  });
 });
 
 test('invalid answers never reach the API', async (t) => {

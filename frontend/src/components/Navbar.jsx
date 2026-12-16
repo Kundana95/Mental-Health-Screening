@@ -11,6 +11,7 @@ export default function Navbar() {
         </Link>
         <nav className="main-nav" aria-label="Main navigation">
           <Link to="/" className="main-nav__link">Home</Link>
+          <Link to="/all-in-one" className="main-nav__link">All-in-One</Link>
           <a className="main-nav__link" href="/#about">About</a>
           <a className="main-nav__link" href="/#resources">Resources</a>
         </nav>

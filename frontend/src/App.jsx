@@ -7,6 +7,7 @@ import SchizophreniaAssessment from './pages/SchizophreniaAssessment.jsx';
 import BipolarAssessment from './pages/BipolarAssessment.jsx';
 import AnxietyAssessment from './pages/AnxietyAssessment.jsx';
 import ModulePlaceholder from './pages/ModulePlaceholder.jsx';
+import UnifiedAssessment from './pages/UnifiedAssessment.jsx';
 
 function currentPath() {
   return window.location.pathname.replace(/\/$/, '') || '/';
@@ -45,6 +46,8 @@ export default function App() {
         <BipolarAssessment />
       ) : path === '/anxiety' ? (
         <AnxietyAssessment />
+      ) : path === '/all-in-one' ? (
+        <UnifiedAssessment />
       ) : (
         <ModulePlaceholder slug={slug} />
       )}

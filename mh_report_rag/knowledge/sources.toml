@@ -1,0 +1,532 @@
+# Source register: the single list of everything the knowledge base may use.
+# Nothing enters the index unless it is listed here.
+#
+# use = "download"  you save the document into knowledge/documents/<file>
+# use = "note"      only our own summary in knowledge/notes/ is indexed
+# use = "link_only" cited as a link; its text is never stored or indexed
+# use = "internal"  project documentation; never shown to report readers
+#
+# published = ""    means no date was found. Fill it in when you open the page.
+# checked_on        when the entry was last checked against the source
+# review_by         re-check by this date
+
+[[source]]
+id = "kroenke2001"
+title = "The PHQ-9: validity of a brief depression severity measure"
+authors = "Kroenke K, Spitzer RL, Williams JB"
+published = "2001"
+url = "https://pmc.ncbi.nlm.nih.gov/articles/1495268"
+evidence_type = "validation study"
+topics = ["depression"]
+limitations = "Interview validation in 580 primary care patients, by telephone and at one point in time; may not transfer to students or other settings."
+public_limitations = "Checked against telephone interviews in a primary care sample at one point in time; it may not transfer to students or other settings."
+licence = "Copyrighted article"
+use = "note"
+note = "notes/kroenke2001.md"
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "Bands, 580 patients with 41 cases, 88%/88% at the cut-off and the 31%-51% predictive-value range all found in the paper. The paper also lists telephone interviews and a cross-sectional design as limitations."
+doi = "10.1046/j.1525-1497.2001.016009606.x"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "levis2019"
+title = "Accuracy of Patient Health Questionnaire-9 (PHQ-9) for screening to detect major depression: individual participant data meta-analysis"
+authors = "Levis B, Benedetti A, Thombs BD, et al."
+published = "2019"
+url = "https://eprints.whiterose.ac.uk/181475/1/bmj.l1476.full.pdf"
+evidence_type = "meta-analysis"
+topics = ["depression"]
+limitations = "Studies compare against different interview types (accuracy is lower against fully structured interviews); data were unavailable for a fifth of eligible studies; results vary between studies."
+licence = "CC BY-NC 4.0"
+use = "download"
+file = "levis2019.pdf"
+note = "notes/levis2019.md"
+skip_sections = ["references"]
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "29 studies, 6,725 participants, 0.88/0.85 at the cut-off, about half false positives in primary care and the statement that benefit of the cut-off is not known were all found in the paper."
+doi = "10.1136/bmj.l1476"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "nimh_depression"
+title = "Depression"
+authors = "National Institute of Mental Health"
+published = "2024"
+url = "https://www.nimh.nih.gov/health/publications/depression"
+evidence_type = "public education"
+topics = ["depression"]
+limitations = "US public education; US-specific services and numbers do not apply in India."
+licence = "Public domain (credit NIMH)"
+use = "download"
+file = "nimh_depression.pdf"
+skip_sections = ["clinical trial", "reprint", "for more information", "finding help", "where can i learn more"]
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "spitzer2006"
+title = "A brief measure for assessing generalized anxiety disorder: the GAD-7"
+authors = "Spitzer RL, Kroenke K, Williams JB, Löwe B"
+published = "2006"
+url = "https://depts.washington.edu/psychres/wordpress/wp-content/uploads/2017/09/gad7_ref.pdf"
+evidence_type = "validation study"
+topics = ["anxiety"]
+limitations = "Primary care sample; interviews were by telephone; it covers only one anxiety disorder, gives probable (not definite) diagnoses, and asks about two weeks while the interview standard needed six months of symptoms."
+licence = "Copyrighted article"
+use = "note"
+note = "notes/spitzer2006.md"
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "965 interviewed patients, 89%/82% at the cut-off, 95%/48% at the higher cut-off and the 5, 10, 15 bands were found. The paper says the bands 'might be interpreted' this way and gives probable, not definite, diagnoses. DOI is from the journal record, not the fetched page."
+doi = "10.1001/archinte.166.10.1092"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "nimh_gad"
+title = "Generalized Anxiety Disorder: What You Need to Know"
+authors = "National Institute of Mental Health"
+published = "2025"
+url = "https://www.nimh.nih.gov/health/publications/generalized-anxiety-disorder-gad"
+evidence_type = "public education"
+topics = ["anxiety"]
+limitations = "US public education; US-specific services and numbers do not apply in India."
+licence = "Public domain (credit NIMH)"
+use = "download"
+file = "nimh_gad.html"
+skip_sections = ["clinical trial", "reprint", "for more information", "finding help", "where can i learn more"]
+checked_on = "2026-12-16"
+review_by = "2027-06-30"
+
+[[source]]
+id = "who_anxiety"
+title = "Anxiety disorders (fact sheet)"
+authors = "World Health Organization"
+published = "2026"
+url = "https://www.who.int/news-room/fact-sheets/detail/anxiety-disorders"
+evidence_type = "public education"
+topics = ["anxiety", "general"]
+limitations = "Short global overview, not a clinical guideline."
+licence = "WHO website terms"
+use = "note"
+note = "notes/who_anxiety.md"
+verification = "partly_checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "Treatment (CBT-based therapies have the most evidence), raised risk of depression and suicidal thoughts, and the self-care advice were found. The note's earlier symptom sentence was not confirmed and was replaced with the symptoms the page lists. Page date shown: 15 September 2026."
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "nimh_bipolar"
+title = "Bipolar Disorder"
+authors = "National Institute of Mental Health"
+published = "2025"
+url = "https://www.nimh.nih.gov/health/publications/bipolar-disorder"
+evidence_type = "public education"
+topics = ["bipolar"]
+limitations = "US public education; US-specific services and numbers do not apply in India."
+licence = "Public domain (credit NIMH)"
+use = "download"
+file = "nimh_bipolar.pdf"
+note = "notes/nimh_bipolar.md"
+skip_sections = ["clinical trial", "reprint", "for more information", "finding help", "where can i learn more"]
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "Diagnosis process and the reasons diagnosis is hard were found on the page (revised 2025). 'Often delayed' was softened to match the page's 'some people have it for years before diagnosis'."
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "takwoingi2015"
+title = "Screening for bipolar spectrum disorders: a comprehensive meta-analysis of accuracy studies"
+authors = "Takwoingi Y, et al."
+published = "2015"
+url = "https://research.birmingham.ac.uk/en/publications/screening-for-bipolar-spectrum-disorders-a-comprehensive-meta-ana"
+evidence_type = "meta-analysis"
+topics = ["bipolar"]
+limitations = "Most included studies were in mental health services; little primary care evidence; several studies had a high risk of bias."
+licence = "Check before copying"
+use = "note"
+note = "notes/takwoingi2015.md"
+verification = "partly_checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "Pooled accuracy figures and primary-care MDQ figures were found. The fetched page did not show the title, authors or DOI, and the pairing of figures to instruments was read from the page's list order. Journal: J Affect Disord 172:337-346 (2015); 53 studies."
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "mdq_meta2015"
+title = "The validity of the Mood Disorder Questionnaire for screening bipolar disorder: a meta-analysis"
+authors = "Authors not recorded"
+published = "2015"
+url = "https://pubmed.ncbi.nlm.nih.gov/26010478/"
+evidence_type = "meta-analysis"
+topics = ["bipolar"]
+limitations = "Accuracy depends strongly on who is screened."
+licence = "Copyrighted article"
+use = "note"
+note = "notes/mdq_meta2015.md"
+verification = "partly_checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "Title, journal (Depress Anxiety 2015;32:527-538), 21 studies, cut-off 7 and all figures found in the abstract. The authors are not shown on the fetched page, so they stay unrecorded."
+doi = "10.1002/da.22374"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "nice_cg185"
+title = "Bipolar disorder: assessment and management (CG185)"
+authors = "NICE"
+published = "2014"
+url = "https://www.nice.org.uk/cg185"
+evidence_type = "clinical guideline"
+topics = ["bipolar"]
+limitations = "UK guideline. AI use of its text needs a NICE licence."
+licence = "NICE: no AI use without licence"
+use = "link_only"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "nimh_schizophrenia"
+title = "Schizophrenia"
+authors = "National Institute of Mental Health"
+published = "2024"
+url = "https://www.nimh.nih.gov/health/publications/schizophrenia"
+evidence_type = "public education"
+topics = ["schizophrenia"]
+limitations = "US public education; US-specific services and numbers do not apply in India."
+licence = "Public domain (credit NIMH)"
+use = "download"
+file = "nimh_schizophrenia.pdf"
+skip_sections = ["clinical trial", "reprint", "for more information", "finding help", "where can i learn more"]
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "who_schizophrenia"
+title = "Schizophrenia (fact sheet)"
+authors = "World Health Organization"
+published = "2026"
+url = "https://www.who.int/news-room/fact-sheets/detail/schizophrenia"
+evidence_type = "public education"
+topics = ["schizophrenia"]
+limitations = "Short global overview, not a clinical guideline."
+licence = "WHO website terms"
+use = "note"
+note = "notes/who_schizophrenia.md"
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "Symptoms, causes, treatments and recovery found (page dated 11 September 2026). The page's 'fully recover' and 'remission' wording differ; the note now says 'recover or reach remission'."
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "chancellor2020"
+title = "Methods in predictive techniques for mental health status on social media: a critical review"
+authors = "Chancellor S, De Choudhury M"
+published = "2020"
+url = "https://pmc.ncbi.nlm.nih.gov/articles/PMC7093465"
+evidence_type = "critical review"
+topics = ["ml_screening", "schizophrenia"]
+limitations = "Covers papers from 2013 to 2018; newer language models are not included."
+licence = "CC BY 4.0"
+use = "download"
+file = "chancellor2020.pdf"
+note = "notes/chancellor2020.md"
+skip_sections = ["references"]
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "75 studies from 2013 to 2018, 25 using community membership, 32 of 75 reporting all five items found."
+doi = "10.1038/s41746-020-0233-7"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "nice_cg178"
+title = "Psychosis and schizophrenia in adults: prevention and management (CG178)"
+authors = "NICE"
+published = "2014"
+url = "https://www.nice.org.uk/guidance/cg178"
+evidence_type = "clinical guideline"
+topics = ["schizophrenia"]
+limitations = "UK guideline. AI use of its text needs a NICE licence."
+licence = "NICE: no AI use without licence"
+use = "link_only"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "los2026"
+title = "Artificial intelligence EEG biomarkers for schizophrenia diagnosis: systematic review with PROBAST+AI assessment"
+authors = "Łoś K, Waszkiewicz N"
+published = "2026"
+url = "https://www.cambridge.org/core/journals/european-psychiatry/article/artificial-intelligence-eeg-biomarkers-for-schizophrenia-diagnosis-systematic-review-with-probastai-assessment/7236B34AC19D778DD972F571C4536BF4"
+evidence_type = "systematic review"
+topics = ["eeg", "schizophrenia", "ml_screening"]
+limitations = "Literature search ends March 2026; studies are too varied to give one accuracy."
+licence = "CC BY 4.0"
+use = "download"
+file = "los2026.pdf"
+note = "notes/los2026.md"
+skip_sections = ["references"]
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "43 studies, 3,420 patients and 3,164 controls, accuracy range, risk-of-bias counts and subject-wise vs segment-wise accuracy found. The authors say evidence does not support IMMEDIATE clinical implementation; the note now says so. European Psychiatry 69(1):e101."
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "eeg_leakage2026"
+title = "Information leakage and performance overestimation in EEG-based schizophrenia detection"
+authors = "Racz FS, Csukly G"
+published = "2026"
+url = "https://www.medrxiv.org/content/10.64898/2025.12.04.25341680v2.full"
+evidence_type = "preprint"
+topics = ["eeg", "ml_screening"]
+limitations = "Not peer reviewed; small datasets and no external testing."
+licence = "Check before copying"
+use = "note"
+note = "notes/eeg_leakage2026.md"
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "Preprint status, 119 evaluations from 95 publications, 74 with leakage, medians of about 97% and 86% found. Authors added: Racz and Csukly. medRxiv v2 dated 2026-05-27."
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "umbricht2005"
+title = "Mismatch negativity in schizophrenia: a meta-analysis"
+authors = "Umbricht D, Krljes S"
+published = "2005"
+url = "https://pubmed.ncbi.nlm.nih.gov/15927795/"
+evidence_type = "meta-analysis"
+topics = ["eeg", "schizophrenia"]
+limitations = "Older studies, mostly chronic patients; a group difference is not a diagnostic test."
+licence = "Copyrighted article"
+use = "note"
+note = "notes/umbricht2005.md"
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "32 of 62 studies met criteria, mean effect size 0.99, robust in chronic illness, normal in some first-episode reports."
+doi = "10.1016/j.schres.2004.12.002"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "haigh2016"
+title = "Mismatch negativity in first-episode schizophrenia: a meta-analysis"
+authors = "Haigh SM, Coffman BA, Salisbury DF"
+published = "2016"
+url = "https://pmc.ncbi.nlm.nih.gov/articles/PMC5768309"
+evidence_type = "meta-analysis"
+topics = ["eeg", "schizophrenia"]
+limitations = "First-episode samples only; the comparison with chronic illness uses figures from earlier work."
+licence = "Author manuscript; copyrighted"
+use = "note"
+note = "notes/haigh2016.md"
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "Effect sizes 0.04 (pitch) and 0.47 (duration) found. The chronic-illness comparison figures are quoted by the authors from earlier work, not computed in this paper."
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "newson2019"
+title = "EEG frequency bands in psychiatric disorders: a review of resting state studies"
+authors = "Newson JJ, Thiagarajan TC"
+published = "2019"
+url = "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6333694/"
+evidence_type = "narrative review"
+topics = ["eeg", "schizophrenia"]
+limitations = "Counts study findings rather than pooling effect sizes."
+licence = "Check before copying"
+use = "note"
+note = "notes/newson2019.md"
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "37 schizophrenia studies, delta/theta up and alpha down, similar pattern in other disorders, cannot diagnose an individual. Frontiers in Human Neuroscience 2019."
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "nimh_caring"
+title = "Caring for Your Mental Health"
+authors = "National Institute of Mental Health"
+published = "2026"
+url = "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health"
+evidence_type = "public education"
+topics = ["general"]
+limitations = "US public education; US-specific services and numbers do not apply in India."
+licence = "Public domain (credit NIMH)"
+use = "download"
+file = "nimh_caring.html"
+note = "notes/nimh_caring.md"
+skip_sections = ["clinical trial", "reprint", "for more information", "finding help", "where can i learn more"]
+verification = "checked"
+verified_on = "2026-12-13"
+verification_method = "AI-assisted reading of the original page or paper text retrieved from the listed URL; not reviewed by a person"
+verification_notes = "Habits and the 'seek help for severe or distressing symptoms lasting 2 weeks or more' guidance found on the page (last reviewed April 2026). An earlier note line about 'challenging unhelpful thoughts' was not found and was removed."
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "who_dwm2020"
+title = "Doing What Matters in Times of Stress: an illustrated guide"
+authors = "World Health Organization"
+published = "2020"
+url = "https://www.who.int/publications/i/item/9789240003927"
+evidence_type = "self-help guide"
+topics = ["general"]
+limitations = "Stress management, not treatment for a diagnosed condition."
+licence = "CC BY-NC-SA 3.0 IGO"
+use = "download"
+file = "who_dwm2020.pdf"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "who_mhgap2023"
+title = "Mental Health Gap Action Programme (mhGAP) guideline for mental, neurological and substance use disorders"
+authors = "World Health Organization"
+published = "2023"
+url = "https://www.who.int/publications/i/item/9789240084278"
+evidence_type = "clinical guideline"
+topics = ["general", "depression", "anxiety", "bipolar", "schizophrenia"]
+limitations = "Written for non-specialist health care; not self-help advice."
+licence = "CC BY-NC-SA 3.0 IGO"
+use = "download"
+file = "who_mhgap2023.pdf"
+skip_sections = ["references"]
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "nice_ng222"
+title = "Depression in adults: treatment and management (NG222)"
+authors = "NICE"
+published = "2022"
+url = "https://www.nice.org.uk/guidance/ng222"
+evidence_type = "clinical guideline"
+topics = ["depression"]
+limitations = "UK guideline. AI use of its text needs a NICE licence."
+licence = "NICE: no AI use without licence"
+use = "link_only"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "nice_cg113"
+title = "Generalised anxiety disorder and panic disorder in adults (CG113)"
+authors = "NICE"
+published = "2011"
+url = "https://www.nice.org.uk/guidance/cg113"
+evidence_type = "clinical guideline"
+topics = ["anxiety"]
+limitations = "UK guideline. AI use of its text needs a NICE licence."
+licence = "NICE: no AI use without licence"
+use = "link_only"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "card_phq9"
+title = "Model card: PHQ-9 module"
+authors = "Project team"
+published = "2026"
+evidence_type = "internal documentation"
+topics = ["depression"]
+limitations = "Describes a research prototype."
+licence = "Project"
+use = "internal"
+note = "model_cards/phq9.md"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "card_depression_type"
+title = "Model card: Depression_Type model"
+authors = "Project team"
+published = "2026"
+evidence_type = "internal documentation"
+topics = ["depression"]
+limitations = "Describes a research prototype."
+licence = "Project"
+use = "internal"
+note = "model_cards/depression_type.md"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "card_anxiety"
+title = "Model card: Anxiety model"
+authors = "Project team"
+published = "2026"
+evidence_type = "internal documentation"
+topics = ["anxiety"]
+limitations = "Describes a research prototype."
+licence = "Project"
+use = "internal"
+note = "model_cards/anxiety.md"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "card_bipolar"
+title = "Model card: Bipolar random forest model"
+authors = "Project team"
+published = "2026"
+evidence_type = "internal documentation"
+topics = ["bipolar"]
+limitations = "Describes a research prototype."
+licence = "Project"
+use = "internal"
+note = "model_cards/bipolar.md"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "card_schizophrenia_text"
+title = "Model card: Schizophrenia text model"
+authors = "Project team"
+published = "2026"
+evidence_type = "internal documentation"
+topics = ["schizophrenia"]
+limitations = "Describes a research prototype."
+licence = "Project"
+use = "internal"
+note = "model_cards/schizophrenia_text.md"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"
+
+[[source]]
+id = "card_eeg"
+title = "Model card: EEG schizophrenia model (not yet received)"
+authors = "Project team"
+published = "2026"
+evidence_type = "internal documentation"
+topics = ["eeg"]
+limitations = "Describes a research prototype."
+licence = "Project"
+use = "internal"
+note = "model_cards/eeg.md"
+checked_on = "2026-12-10"
+review_by = "2027-06-30"

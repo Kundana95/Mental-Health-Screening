@@ -1,0 +1,4 @@
+# Needed for the Stage 3 index and hybrid search.
+# Large download: sentence-transformers brings PyTorch.
+chromadb==1.5.9
+sentence-transformers>=3

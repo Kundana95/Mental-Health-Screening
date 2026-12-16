@@ -53,7 +53,9 @@ class TestBipolarApi(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 body = response.json()
                 self.assertEqual(body["category"], category)
-                self.assertEqual(set(body), {"category", "message", "limitations"})
+                self.assertEqual(set(body), {"category", "message", "limitations", "report", "report_markdown"})
+                self.assertEqual(body["report"]["module"], "bipolar")
+                self.assertEqual(len(body["report"]["sections"]), 7)
                 self.assertNotIn("Bipolar disorder is absent", body["message"])
                 self.assertNotIn("Sadness", response.text)
                 self.assertNotIn("Concentration", response.text)
@@ -66,6 +68,34 @@ class TestBipolarApi(unittest.TestCase):
             "Sadness", "Euphoric", "Exhausted", "Sleep dissorder", "Mood Swing",
             "Aggressive Response", "Admit Mistakes", "Overthinking", "Concentration", "Optimisim",
         ])
+
+    def test_optional_context_is_reported_but_not_passed_as_a_model_feature(self):
+        payload = valid_payload()
+        payload["context"] = {"challenge": "Talking about my concerns", "impact": "Daily routines"}
+        response = self.client.post("/api/bipolar/analyze", json=payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("context", self.classifier.analyze.call_args.args[0])
+        report_text = " ".join(section["text"] for section in response.json()["report"]["sections"])
+        self.assertIn("finding a way to talk about your concerns", report_text)
+        self.assertIn("everyday routines", report_text)
+
+    def test_consent_and_age_reach_the_shared_report_builder(self):
+        with patch("modules.bipolar.api.build_individual_model_report",
+                   return_value={"module": "bipolar"}) as report_builder, \
+                patch("modules.bipolar.api.render_individual_model_report", return_value="# report"):
+            response = self.client.post("/api/bipolar/analyze", json={
+                **valid_payload(), "age_group": "18–24", "external_llm_consent": True,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(report_builder.call_args.kwargs["age_group"], "18–24")
+        self.assertTrue(report_builder.call_args.kwargs["external_llm_consent"])
+
+    def test_invalid_context_is_rejected_before_classifier_load(self):
+        payload = valid_payload()
+        payload["context"] = {"challenge": "not offered"}
+        response = self.client.post("/api/bipolar/analyze", json=payload)
+        self.assertEqual(response.status_code, 422)
+        self.get_classifier.assert_not_called()
 
     def test_missing_unexpected_and_wrongly_typed_fields_are_rejected_safely(self):
         payloads = []

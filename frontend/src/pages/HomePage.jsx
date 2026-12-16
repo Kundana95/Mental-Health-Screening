@@ -1,5 +1,6 @@
 import { screenings } from '../data/screenings.js';
 import ScreeningCard from '../components/ScreeningCard.jsx';
+import { Link } from '../components/SiteLink.jsx';
 
 const resources = [
   {
@@ -33,6 +34,14 @@ export default function HomePage() {
           <a className="button button--primary dashboard-intro__button" href="#screenings">Explore screenings ↓</a>
         </div>
       </header>
+
+      <section className="unified-home-link container" aria-label="Combined assessment">
+        <div>
+          <h2>Not sure where to start?</h2>
+          <p>Explore one experimental text assessment across several categories.</p>
+        </div>
+        <Link className="button button--outline" to="/all-in-one">Explore All-in-One <span aria-hidden="true">→</span></Link>
+      </section>
 
       <section className="screenings-section container" id="screenings" aria-labelledby="screenings-title">
         <div className="dashboard-section-heading">

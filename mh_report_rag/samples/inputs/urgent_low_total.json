@@ -1,0 +1,6 @@
+{"assessment_id": "demo-003", "age": 22,
+ "phq9": {"items": [0,1,0,0,0,0,0,0,1]},
+ "experimental": [
+   {"module": "bipolar_rf", "version": "0.1", "label": "Bipolar Type 2"},
+   {"module": "depression_type", "version": "0.1", "label": "10"}
+ ]}

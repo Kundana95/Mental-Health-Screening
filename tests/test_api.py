@@ -53,21 +53,23 @@ class TestDepressionAssessmentApi(unittest.TestCase):
         )
         self.assertEqual(result["status"], "received")
         self.assertEqual(result["message"], "Your responses were received.")
-        self.assertEqual(result["questionnaire_results"], {
-            questionnaire_id: {
-                "total_score": expected_assessment["questionnaire_results"][questionnaire_id]["total_score"],
-                "severity": expected_assessment["questionnaire_results"][questionnaire_id]["severity"],
-            }
-            for questionnaire_id in ("PHQ-9", "GAD-7")
-        })
-        self.assertEqual(result["questionnaire_results"]["PHQ-9"], {
-            "total_score": 7,
-            "severity": "Mild",
-        })
-        self.assertEqual(result["questionnaire_results"]["GAD-7"], {
-            "total_score": 5,
-            "severity": "Mild",
-        })
+        self.assertEqual(result["report"]["mode"], "individual_depression")
+        self.assertEqual(result["report"]["status"], "complete")
+        self.assertEqual([item["instrument"] for item in result["report"]["results"]], ["depression_related"])
+        self.assertEqual(result["report"]["results"][0]["band"], "mild")
+        self.assertTrue(any("Anxiety-related screening" in line and
+                            expected_assessment["questionnaire_results"]["GAD-7"]["severity"] in line
+                            for line in result["report"]["supplemental_summary"]))
+        self.assertNotIn("PHQ-9", response.text)
+        self.assertNotIn("GAD-7", response.text)
+        self.assertIn("## Mental Health Assessment Overview", result["report_markdown"])
+        self.assertIn("## Evidence and References", result["report_markdown"])
+        self.assertTrue(result["report"]["safety"]["urgent"])
+        self.assertNotIn("total_score", response.text)
+        self.assertNotIn("/ 27", response.text)
+        self.assertNotIn("/ 21", response.text)
+        from mh_report.public import find_numbers
+        self.assertEqual(find_numbers(result["report"]), [])
         self.assertNotIn("responses", result)
         self.assertNotIn("context", result)
         self.assertNotIn("safety_flags", result)
@@ -155,10 +157,10 @@ class TestDepressionAssessmentApi(unittest.TestCase):
             ):
                 response = client.post("/api/depression/submit", json=payload)
 
-        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.status_code, 503)
         self.assertEqual(
             response.json()["detail"],
-            "The assessment could not be processed. Please try again.",
+            "The screening report is temporarily unavailable. Please try again later.",
         )
         self.assertNotIn("private-answer-sentinel", response.text)
         self.assertNotIn("Traceback", response.text)
@@ -187,9 +189,12 @@ class TestDepressionAssessmentApi(unittest.TestCase):
             paths,
             [
                 "/api/depression/submit",
+                "/api/report/config",
                 "/api/schizophrenia/analyze",
                 "/api/bipolar/analyze",
                 "/api/anxiety/analyze",
+                "/api/unified/analyze",
+                "/api/unified/submit",
             ],
         )
 

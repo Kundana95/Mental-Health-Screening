@@ -29,7 +29,12 @@ class TestSchizophreniaApi(unittest.TestCase):
             self.classifier.analyze.return_value["category"] = category
             response = self.client.post("/api/schizophrenia/analyze", json={"text": "private-sentinel"})
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json(), self.classifier.analyze.return_value)
+            body = response.json()
+            self.assertEqual(body["category"], category)
+            self.assertEqual(body["model_id"], MODEL_ID)
+            self.assertEqual(body["limitations"], list(LIMITATIONS))
+            self.assertEqual(body["report"]["module"], "schizophrenia_text")
+            self.assertEqual(len(body["report"]["sections"]), 7)
             self.assertNotIn("private-sentinel", response.text)
 
     def test_invalid_bodies_rejected_without_loading_models_or_echoing_text(self):
@@ -65,6 +70,32 @@ class TestSchizophreniaApi(unittest.TestCase):
             response = self.client.post("/api/schizophrenia/analyze", json={"text": "doctor"})
             self.assertEqual(response.status_code, 503)
             self.assertNotIn("private-sentinel", response.text)
+
+    def test_optional_context_personalizes_report_but_not_text_classifier_input(self):
+        context = {"reason": "Something I shared or an image prompted me", "impact": "Relationships or social life"}
+        self.classifier.analyze.return_value = {"category": "general_community", "model_id": "test", "limitations": []}
+        response = self.client.post("/api/schizophrenia/analyze", json={"text": "doctor", "context": context})
+        self.assertEqual(response.status_code, 200)
+        self.classifier.analyze.assert_called_with("doctor")
+        report_text = " ".join(section["text"] for section in response.json()["report"]["sections"])
+        self.assertIn("relationships or social connections", report_text)
+
+    def test_consent_and_age_reach_the_shared_report_builder(self):
+        with patch("modules.schizophrenia.api.build_individual_model_report",
+                   return_value={"module": "schizophrenia_text"}) as report_builder, \
+                patch("modules.schizophrenia.api.render_individual_model_report", return_value="# report"):
+            response = self.client.post("/api/schizophrenia/analyze", json={
+                "text": "synthetic sample passage", "age_group": "18–24",
+                "external_llm_consent": True,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(report_builder.call_args.kwargs["age_group"], "18–24")
+        self.assertTrue(report_builder.call_args.kwargs["external_llm_consent"])
+
+    def test_invalid_context_is_rejected_before_classifier_load(self):
+        response = self.client.post("/api/schizophrenia/analyze", json={"text": "synthetic example text", "context": {"impact": "not offered"}})
+        self.assertEqual(response.status_code, 422)
+        self.get_classifier.assert_not_called()
 
     def test_processing_errors_and_malformed_results_are_sanitized_without_input_logging(self):
         for result in (RuntimeError("private-sentinel"), {"category": "private-sentinel"}):

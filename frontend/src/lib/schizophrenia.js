@@ -1,3 +1,6 @@
+import { parseIndividualReport } from './individualReport.js';
+import { validateIndividualContext } from './individualContext.js';
+
 export const MAX_TEXT_LENGTH = 4000;
 
 export const CLASSIFICATION_COPY = Object.freeze({
@@ -23,16 +26,18 @@ export function validateText(text) {
   return '';
 }
 
-export async function analyzeText(text, { signal } = {}) {
+export async function analyzeText(text, { signal, context = {}, ageGroup = null, externalLLMConsent = false } = {}) {
   const validationError = validateText(text);
   if (validationError) throw new TextAnalysisError('validation', validationError);
+  const contextError = validateIndividualContext('schizophrenia_text', context);
+  if (contextError) throw new TextAnalysisError('validation', contextError);
 
   let response;
   try {
     response = await fetch('/api/schizophrenia/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, context, age_group: ageGroup || null, external_llm_consent: externalLLMConsent }),
       signal,
       cache: 'no-store',
     });
@@ -63,7 +68,12 @@ export async function analyzeText(text, { signal } = {}) {
   if (!result || !Object.hasOwn(CLASSIFICATION_COPY, result.category)) {
     throw new TextAnalysisError('service', 'We could not read the analysis result. Please try again.');
   }
+  try {
+    parseIndividualReport(result.report, result.report_markdown, 'schizophrenia_text');
+  } catch {
+    throw new TextAnalysisError('service', 'We could not read the screening report. Please try again.');
+  }
   // Only pass the supported category to the view. Never render arbitrary server
   // messages, clinical scores, or submitted text as part of the result.
-  return { category: result.category };
+  return { category: result.category, report: result.report, reportMarkdown: result.report_markdown };
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { individualReport } from './individual-report-fixture.js';
 import { analyzeText, CLASSIFICATION_COPY, validateText } from '../src/lib/schizophrenia.js';
 
 test('shows the requested message for each existing classification', () => {
@@ -10,15 +11,16 @@ test('shows the requested message for each existing classification', () => {
 
 test('keeps the text form visible above the inline result and resets it on retake', async () => {
   const page = await readFile(new URL('../src/pages/SchizophreniaAssessment.jsx', import.meta.url), 'utf8');
-  const formStart = page.indexOf('<form className="assessment-form text-classifier-form"');
+  const formStart = page.indexOf('<form onSubmit={handleSubmit}');
   const formEnd = page.indexOf('</form>', formStart);
-  const resultStart = page.indexOf('{result && <section className="screening-results"', formEnd);
+  const resultStart = page.indexOf('{showResults && <section className="screening-results"', formEnd);
 
   assert.ok(formStart >= 0, 'the text form should be rendered');
   assert.ok(formEnd > formStart, 'the form should stay mounted rather than being replaced');
   assert.ok(resultStart > formEnd, 'the result should follow the input form inline');
   assert.match(page, /value=\{text\}/, 'the submitted text should remain visible in the input');
-  assert.match(page, /function retakeScreening\(\)\s*\{\s*setText\(''\);\s*setResult\(null\);/, 'retake should clear both the text and result');
+  assert.match(page, /function reset\(\)\s*\{[\s\S]*?setText\(''\);[\s\S]*?clearResults\(\);/, 'reset should clear text and results');
+  assert.match(page, /function clearResults\(\)\s*\{\s*setTextState\(null\);\s*setEegState\(null\);/, 'reset should clear both classifier results');
 });
 
 test('blank and over-limit text are rejected, using Python-compatible Unicode character counts', () => {
@@ -35,19 +37,36 @@ test('invalid text never reaches the network', async (t) => {
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test('sends optional self-reported context separately from classifier text', async (t) => {
+  const context = { reason: 'Something I shared or an image prompted me' };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    category: 'general_community', model_id: 'test', limitations: [],
+    report: individualReport('schizophrenia_text', 'general_community'), report_markdown: '# Report',
+  }), { status: 200 }));
+  await analyzeText('synthetic sample passage', { context });
+  assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body), {
+    text: 'synthetic sample passage', context, age_group: null, external_llm_consent: false,
+  });
+});
+
 for (const category of Object.keys(CLASSIFICATION_COPY)) {
   test(`posts unchanged text and accepts ${category}, exposing only the category`, async (t) => {
     const controller = new AbortController();
     const text = '  Example paragraph with café and 🌿.  ';
     const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
-      category, model_id: 'test', limitations: ['test'], unexpected: 'private-sentinel', probability: 0.99,
+      category, model_id: 'test', limitations: ['test'],
+      report: individualReport('schizophrenia_text', category), report_markdown: '# Synthetic report',
+      unexpected: 'private-sentinel', probability: 0.99,
     }), { status: 200 }));
-    assert.deepEqual(await analyzeText(text, { signal: controller.signal }), { category });
+    const result = await analyzeText(text, { signal: controller.signal, ageGroup: '18–24', externalLLMConsent: true });
+    assert.equal(result.category, category);
+    assert.equal(result.report.module, 'schizophrenia_text');
+    assert.equal(result.reportMarkdown, '# Synthetic report');
     const [url, options] = fetch.mock.calls[0].arguments;
     assert.equal(url, '/api/schizophrenia/analyze');
     assert.equal(options.method, 'POST');
     assert.equal(options.headers['Content-Type'], 'application/json');
-    assert.deepEqual(JSON.parse(options.body), { text });
+    assert.deepEqual(JSON.parse(options.body), { text, context: {}, age_group: '18–24', external_llm_consent: true });
     assert.equal(options.signal, controller.signal);
     assert.equal(options.cache, 'no-store');
   });

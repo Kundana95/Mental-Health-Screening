@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.0",
+  "assessment_id": "demo-003",
+  "status": "complete",
+  "safety": {
+    "urgent": true,
+    "message": "You answered that you have had thoughts of being better off dead or of hurting yourself. Please do not wait for a later appointment: contact Tele-MANAS today, and tell someone you trust how you are feeling. If you might act on these thoughts or are in immediate danger, call 112 or go to the nearest hospital now.",
+    "helplines": [
+      {
+        "name": "Tele-MANAS (free, 24/7)",
+        "number": "14416 or 1800-89-14416"
+      },
+      {
+        "name": "Emergency services",
+        "number": "112"
+      }
+    ]
+  },
+  "overview": [
+    {
+      "text": "This report covers: PHQ-9.",
+      "sources": []
+    }
+  ],
+  "results": [
+    {
+      "instrument": "PHQ-9",
+      "score": 2,
+      "max_score": 27,
+      "band": "minimal",
+      "at_or_above_follow_up_cutoff": false,
+      "endorsed_items": [
+        {
+          "number": 2,
+          "symptom": "feeling down or hopeless",
+          "value": 1,
+          "response": "Several days"
+        },
+        {
+          "number": 9,
+          "symptom": "thoughts of being better off dead or of self-harm",
+          "value": 1,
+          "response": "Several days"
+        }
+      ],
+      "explanation": [
+        {
+          "text": "You scored 2 out of 27 on the PHQ-9, which is in the minimal range for depressive symptoms.",
+          "sources": [
+            "kroenke2001"
+          ]
+        },
+        {
+          "text": "Your highest answer was \"several days\", for: feeling down or hopeless.",
+          "sources": []
+        },
+        {
+          "text": "Your score is below 10, a common point for suggesting further assessment. In the study cited, this cut-off had 88% sensitivity and 88% specificity for major depression. That means a score on either side of it can be wrong about an individual.",
+          "sources": [
+            "kroenke2001"
+          ]
+        }
+      ]
+    }
+  ],
+  "experimental": [
+    {
+      "module": "bipolar_rf",
+      "title": "Experimental mood model (research prototype)",
+      "statement": "An experimental model matched your answers to a pattern it learned from a small set of records about bipolar disorder. This is not a finding about you. Only a qualified professional can assess this.",
+      "limitations": [
+        "It is not a validated screening questionnaire.",
+        "It was trained and tested on a very small dataset (120 records), so its reported accuracy says little about how it behaves for other people.",
+        "It cannot diagnose bipolar disorder or any type of it."
+      ]
+    }
+  ],
+  "patterns": [],
+  "next_steps": [
+    {
+      "text": "First, use the support contacts at the top of this report today.",
+      "sources": []
+    },
+    {
+      "text": "See a doctor or mental health professional soon and tell them about these thoughts, whatever your total score is.",
+      "sources": []
+    },
+    {
+      "text": "If you see a professional, you can mention any changes you have noticed in your mood, energy or sleep over time. Do not treat the experimental model's result as a finding.",
+      "sources": []
+    }
+  ],
+  "limitations": [
+    "Questionnaires cover only the symptoms they ask about, over the last 2 weeks, as you reported them.",
+    "A screening score cannot show what is causing symptoms. Physical health, medicines, substances and life events can all matter.",
+    "This report knows nothing about you beyond the answers you gave."
+  ],
+  "references": [
+    {
+      "id": "kroenke2001",
+      "authors": "Kroenke K, Spitzer RL, Williams JB",
+      "year": 2001,
+      "title": "The PHQ-9: validity of a brief depression severity measure",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/1495268",
+      "evidence_type": "validation study",
+      "topic": "depression",
+      "limitations": "Interview validation in 580 primary care patients, by telephone and at one point in time; may not transfer to students or other settings."
+    }
+  ],
+  "disclaimer": "This is an experimental student research prototype. It is not a diagnosis, not medical advice, and not a substitute for assessment by a qualified professional."
+}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { individualReport } from './individual-report-fixture.js';
 import {
   ANXIETY_CATEGORIES,
   ANXIETY_CHOICES,
@@ -22,13 +23,29 @@ test('rejects incomplete and invalid response arrays', () => {
 
 test('submits seven unchanged responses and accepts an available category', async (t) => {
   const responses = [0, 1, 2, 3, 0, 1, 2];
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ category: 'Moderate Anxiety', limitations: ['not displayed'] }), { status: 200 }));
-  assert.deepEqual(await analyzeAnxiety(responses), { category: 'Moderate Anxiety' });
+  const report = individualReport('academic_anxiety', 'Moderate Anxiety');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ category: 'Moderate Anxiety', limitations: ['not displayed'], report, report_markdown: '# Synthetic report' }), { status: 200 }));
+  const analysis = await analyzeAnxiety(responses, { ageGroup: '18–24', externalLLMConsent: true });
+  assert.equal(analysis.category, 'Moderate Anxiety');
+  assert.equal(analysis.report.module, 'academic_anxiety');
+  assert.equal(analysis.reportMarkdown, '# Synthetic report');
   const [url, options] = fetch.mock.calls[0].arguments;
   assert.equal(url, '/api/anxiety/analyze');
   assert.equal(options.method, 'POST');
   assert.equal(options.cache, 'no-store');
-  assert.deepEqual(JSON.parse(options.body), { responses });
+  assert.deepEqual(JSON.parse(options.body), { responses, context: {}, age_group: '18–24', external_llm_consent: true });
+});
+
+test('sends optional academic context separately from the seven model responses', async (t) => {
+  const report = individualReport('academic_anxiety', 'Mild Anxiety');
+  const context = { reason: 'A recent academic situation prompted me', impact: 'Studies or work' };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    category: 'Mild Anxiety', report, report_markdown: '# Synthetic report',
+  }), { status: 200 }));
+  await analyzeAnxiety([0, 1, 2, 3, 0, 1, 2], { context });
+  assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body), {
+    responses: [0, 1, 2, 3, 0, 1, 2], context, age_group: null, external_llm_consent: false,
+  });
 });
 
 test('invalid answers never reach the API and service errors stay generic', async (t) => {

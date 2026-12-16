@@ -1,40 +1,19 @@
-const SEVERITY_LABELS = {
-  'PHQ-9': ['Minimal', 'Mild', 'Moderate', 'Moderately severe', 'Severe'],
-  'GAD-7': ['Minimal', 'Mild', 'Moderate', 'Severe'],
-};
+import { parsePublicReport } from './report.js';
 
-const MAX_SCORES = { 'PHQ-9': 27, 'GAD-7': 21 };
-
-/** Read the existing server-calculated depression screening summaries. */
-export function parseDepressionResults(payload) {
-  const source = payload?.questionnaire_results;
-  const results = {};
-
-  for (const id of ['PHQ-9', 'GAD-7']) {
-    const result = source?.[id];
-    if (
-      !result ||
-      !Number.isInteger(result.total_score) ||
-      result.total_score < 0 ||
-      result.total_score > MAX_SCORES[id] ||
-      !SEVERITY_LABELS[id].includes(result.severity)
-    ) {
-      const error = new Error('The assessment service returned an invalid result.');
-      error.kind = 'response';
-      throw error;
-    }
-    results[id] = { total_score: result.total_score, severity: result.severity };
-  }
-
-  if (payload?.status !== 'received') {
+/** Read the score-free public report returned after server-side scoring. */
+export function parseDepressionReport(payload) {
+  if (payload?.status !== 'received' || typeof payload?.report_markdown !== 'string' || !payload.report_markdown.trim()) {
     const error = new Error('The assessment service returned an invalid result.');
     error.kind = 'response';
     throw error;
   }
-  return results;
+  return {
+    report: parsePublicReport(payload.report, 'individual_depression'),
+    reportMarkdown: payload.report_markdown,
+  };
 }
 
-/** Submit answers without retaining them and return only validated score summaries. */
+/** Submit answers without retaining them and return the validated public report. */
 export async function submitDepressionAssessment(payload) {
   let response;
   try {
@@ -64,5 +43,5 @@ export async function submitDepressionAssessment(payload) {
     error.kind = 'response';
     throw error;
   }
-  return parseDepressionResults(responseBody);
+  return parseDepressionReport(responseBody);
 }

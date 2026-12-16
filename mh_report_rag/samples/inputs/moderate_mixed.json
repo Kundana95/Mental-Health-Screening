@@ -1,0 +1,7 @@
+{"assessment_id": "demo-001", "age": 21, "data_origin": "synthetic",
+ "phq9": {"items": [2,1,3,2,0,1,2,1,0], "difficulty": 1},
+ "gad7": {"items": [2,2,1,2,2,1,0]},
+ "experimental": [
+   {"module": "bipolar_rf", "version": "0.1", "label": "No Bipolar Indication"},
+   {"module": "schizophrenia_text", "version": "0.1", "label": "General community"}
+ ]}

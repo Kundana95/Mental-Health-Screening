@@ -10,6 +10,7 @@ htmlcov/
 
 # Python virtual environments
 .venv/
+.venv-audit/
 venv/
 env/
 ENV/
@@ -20,6 +21,9 @@ ENV/
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
 credentials.json
 secrets.json
 
@@ -38,7 +42,20 @@ pnpm-debug.log*
 *.temp
 
 # Datasets, local databases, and archives
-/local_models/
+# Keep model files private/untracked, but allow the EEG source package itself
+# to be shared so a collaborator can inspect and run the service.
+/local_models/*
+!/local_models/eeg_deploy_package/
+/local_models/eeg_deploy_package/*
+!/local_models/eeg_deploy_package/README.md
+!/local_models/eeg_deploy_package/eeg_api.py
+!/local_models/eeg_deploy_package/eeg_inference.py
+!/local_models/eeg_deploy_package/eeg_image_model_v2_config.json
+!/local_models/eeg_deploy_package/requirements.txt
+!/local_models/eeg_deploy_package/tests/
+!/local_models/eeg_deploy_package/tests/**
+/local_models/eeg_deploy_package/tests/**/__pycache__/
+/local_models/eeg_deploy_package/tests/**/*.py[cod]
 /modules/sctizo.ipynb
 /data/
 /datasets/
@@ -62,3 +79,11 @@ Thumbs.db
 
 *.bak
 .eegvenv/
+.venv*/
+/mh_report_rag/knowledge/build/
+/mh_report_rag/knowledge/eval/answer_key_internal/
+
+# Local synthetic report quality probes and PDF previews
+/output/pdf_review/
+# Generated report probes and exports are not application source or runtime inputs.
+/output/

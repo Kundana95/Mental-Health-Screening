@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.env
+knowledge/build/
+knowledge/documents/*
+!knowledge/documents/README.md
+knowledge/eval/answer_key_internal/

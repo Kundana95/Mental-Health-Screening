@@ -1,0 +1,222 @@
+{
+  "schema_version": "1.0",
+  "assessment_id": "demo-001",
+  "status": "complete",
+  "safety": {
+    "urgent": false,
+    "message": "If you ever feel unsafe, or have thoughts of harming yourself, contact Tele-MANAS or call 112 straight away, whatever your scores say.",
+    "helplines": [
+      {
+        "name": "Tele-MANAS (free, 24/7)",
+        "number": "14416 or 1800-89-14416"
+      },
+      {
+        "name": "Emergency services",
+        "number": "112"
+      }
+    ]
+  },
+  "overview": [
+    {
+      "text": "This report covers: PHQ-9 and GAD-7.",
+      "sources": []
+    }
+  ],
+  "results": [
+    {
+      "instrument": "PHQ-9",
+      "score": 12,
+      "max_score": 27,
+      "band": "moderate",
+      "at_or_above_follow_up_cutoff": true,
+      "endorsed_items": [
+        {
+          "number": 1,
+          "symptom": "little interest or pleasure",
+          "value": 2,
+          "response": "More than half the days"
+        },
+        {
+          "number": 2,
+          "symptom": "feeling down or hopeless",
+          "value": 1,
+          "response": "Several days"
+        },
+        {
+          "number": 3,
+          "symptom": "sleep problems",
+          "value": 3,
+          "response": "Nearly every day"
+        },
+        {
+          "number": 4,
+          "symptom": "tiredness or low energy",
+          "value": 2,
+          "response": "More than half the days"
+        },
+        {
+          "number": 6,
+          "symptom": "feeling bad about yourself",
+          "value": 1,
+          "response": "Several days"
+        },
+        {
+          "number": 7,
+          "symptom": "trouble concentrating",
+          "value": 2,
+          "response": "More than half the days"
+        },
+        {
+          "number": 8,
+          "symptom": "moving slowly or feeling restless",
+          "value": 1,
+          "response": "Several days"
+        }
+      ],
+      "explanation": [
+        {
+          "text": "You scored 12 out of 27 on the PHQ-9, which is in the moderate range for depressive symptoms.",
+          "sources": [
+            "kroenke2001"
+          ]
+        },
+        {
+          "text": "Your highest answer was \"nearly every day\", for: sleep problems.",
+          "sources": []
+        },
+        {
+          "text": "Your score is at or above 10, a common point for suggesting further assessment. In the study cited, this cut-off had 88% sensitivity and 88% specificity for major depression. That means a score on either side of it can be wrong about an individual.",
+          "sources": [
+            "kroenke2001"
+          ]
+        },
+        {
+          "text": "You said these problems have made daily life somewhat difficult.",
+          "sources": []
+        }
+      ]
+    },
+    {
+      "instrument": "GAD-7",
+      "score": 10,
+      "max_score": 21,
+      "band": "moderate",
+      "at_or_above_follow_up_cutoff": true,
+      "endorsed_items": [
+        {
+          "number": 1,
+          "symptom": "feeling nervous or on edge",
+          "value": 2,
+          "response": "More than half the days"
+        },
+        {
+          "number": 2,
+          "symptom": "uncontrollable worry",
+          "value": 2,
+          "response": "More than half the days"
+        },
+        {
+          "number": 3,
+          "symptom": "worrying about many things",
+          "value": 1,
+          "response": "Several days"
+        },
+        {
+          "number": 4,
+          "symptom": "trouble relaxing",
+          "value": 2,
+          "response": "More than half the days"
+        },
+        {
+          "number": 5,
+          "symptom": "restlessness",
+          "value": 2,
+          "response": "More than half the days"
+        },
+        {
+          "number": 6,
+          "symptom": "irritability",
+          "value": 1,
+          "response": "Several days"
+        }
+      ],
+      "explanation": [
+        {
+          "text": "You scored 10 out of 21 on the GAD-7, which is in the moderate range for anxiety symptoms.",
+          "sources": [
+            "spitzer2006"
+          ]
+        },
+        {
+          "text": "Your highest answer was \"more than half the days\", for: feeling nervous or on edge, uncontrollable worry, trouble relaxing and restlessness.",
+          "sources": []
+        },
+        {
+          "text": "Your score is at or above 10, a common point for suggesting further assessment. In the study cited, this cut-off had 89% sensitivity and 82% specificity for generalised anxiety disorder. That means a score on either side of it can be wrong about an individual.",
+          "sources": [
+            "spitzer2006"
+          ]
+        }
+      ]
+    }
+  ],
+  "experimental": [
+    {
+      "module": "bipolar_rf",
+      "title": "Experimental mood model (research prototype)",
+      "statement": "An experimental model did not flag a bipolar-related pattern in your answers. This does not rule anything out.",
+      "limitations": [
+        "It is not a validated screening questionnaire.",
+        "It was trained and tested on a very small dataset (120 records), so its reported accuracy says little about how it behaves for other people.",
+        "It cannot diagnose bipolar disorder or any type of it."
+      ]
+    }
+  ],
+  "patterns": [
+    {
+      "text": "You reported restlessness on the GAD-7. You also reported something on the PHQ-9 question about moving slowly or being restless. This report cannot tell why.",
+      "sources": []
+    },
+    {
+      "text": "Both your depression and anxiety scores reached the level where further assessment is usually suggested, so it is worth mentioning both.",
+      "sources": []
+    }
+  ],
+  "next_steps": [
+    {
+      "text": "Arrange to talk with a doctor, psychologist or counsellor about your PHQ-9 and GAD-7 results. You can take this report with you.",
+      "sources": [
+        "kroenke2001",
+        "spitzer2006"
+      ]
+    }
+  ],
+  "limitations": [
+    "Questionnaires cover only the symptoms they ask about, over the last 2 weeks, as you reported them.",
+    "A screening score cannot show what is causing symptoms. Physical health, medicines, substances and life events can all matter.",
+    "This report knows nothing about you beyond the answers you gave."
+  ],
+  "references": [
+    {
+      "id": "kroenke2001",
+      "authors": "Kroenke K, Spitzer RL, Williams JB",
+      "year": 2001,
+      "title": "The PHQ-9: validity of a brief depression severity measure",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/1495268",
+      "evidence_type": "validation study",
+      "topic": "depression",
+      "limitations": "Interview validation in 580 primary care patients, by telephone and at one point in time; may not transfer to students or other settings."
+    },
+    {
+      "id": "spitzer2006",
+      "authors": "Spitzer RL, Kroenke K, Williams JB, Löwe B",
+      "year": 2006,
+      "title": "A brief measure for assessing generalized anxiety disorder: the GAD-7",
+      "url": "https://depts.washington.edu/psychres/wordpress/wp-content/uploads/2017/09/gad7_ref.pdf",
+      "evidence_type": "validation study",
+      "topic": "anxiety",
+      "limitations": "Primary care sample; interviews were by telephone; it covers only one anxiety disorder, gives probable (not definite) diagnoses, and asks about two weeks while the interview standard needed six months of symptoms."
+    }
+  ],
+  "disclaimer": "This is an experimental student research prototype. It is not a diagnosis, not medical advice, and not a substitute for assessment by a qualified professional."
+}

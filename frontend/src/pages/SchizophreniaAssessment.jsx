@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '../components/SiteLink.jsx';
+import IndividualReport from '../components/IndividualReport.jsx';
+import IndividualContextForm from '../components/IndividualContextForm.jsx';
+import ExternalAIConsent from '../components/ExternalAIConsent.jsx';
+import { parseIndividualReport } from '../lib/individualReport.js';
 import { analyzeText, MAX_TEXT_LENGTH, validateText } from '../lib/schizophrenia.js';
 
 const MAX_FILES = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
 const EMPTY_SETTINGS = { sensitivity_uv_per_mm: '', paper_speed_mm_per_s: '', page_seconds: '', montage: '' };
 const EEG_WARNING = 'Research demonstration only. Performance better than chance has not been established, and the model has not been validated on real hospital EEG reports. Do not use this result to make medical decisions.';
-const TEXT_LABELS = {
-  schizophrenia_community: 'Text resembles the schizophrenia-related research community.',
-  general_community: 'Text resembles the general research community.',
-};
 const EEG_LABELS = {
   healthy: 'EEG pattern resembles the healthy control research group.',
   schizophrenia: 'EEG pattern resembles the schizophrenia research group.',
@@ -26,10 +26,13 @@ function ImagePreview({ file }) {
   return url ? <img src={url} alt="Selected EEG waveform preview" /> : null;
 }
 
-async function analyzeEEG(files, settings, signal) {
+async function analyzeEEG(files, settings, context, ageGroup, externalLLMConsent, signal) {
   const body = new FormData();
   files.forEach(file => body.append('files', file, 'page' + (file.name.match(/\.(png|jpe?g)$/i)?.[0] || '.png')));
   Object.entries(settings).forEach(([key, value]) => body.append(key, value));
+  body.append('context', JSON.stringify(context));
+  body.append('age_group', ageGroup || '');
+  body.append('external_llm_consent', externalLLMConsent ? 'true' : 'false');
   const response = await fetch('/api/schizophrenia/eeg/analyze', {
     method: 'POST', body, signal, cache: 'no-store',
   });
@@ -40,6 +43,7 @@ async function analyzeEEG(files, settings, signal) {
   }
   const result = await response.json();
   if (!result || !Object.hasOwn(EEG_LABELS, result.result)) throw new Error('Unexpected EEG response.');
+  parseIndividualReport(result.report, result.report_markdown, 'schizophrenia_eeg');
   return result;
 }
 
@@ -47,6 +51,9 @@ export default function SchizophreniaAssessment() {
   const [text, setText] = useState('');
   const [files, setFiles] = useState([]);
   const [settings, setSettings] = useState({ ...EMPTY_SETTINGS });
+  const [context, setContext] = useState({});
+  const [ageGroup, setAgeGroup] = useState('');
+  const [externalAIConsent, setExternalAIConsent] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [fileError, setFileError] = useState('');
   const [formError, setFormError] = useState('');
@@ -106,6 +113,9 @@ export default function SchizophreniaAssessment() {
     setText('');
     setFiles([]);
     setSettings({ ...EMPTY_SETTINGS });
+    setContext({});
+    setAgeGroup('');
+    setExternalAIConsent(false);
     setConfirmed(false);
     setFileError('');
     if (fileInput.current) fileInput.current.value = '';
@@ -157,9 +167,9 @@ export default function SchizophreniaAssessment() {
       }
     }
 
-    const tasks = [run(signal => analyzeText(text, { signal }), setTextState, 60000, 'Text analysis failed.')];
+    const tasks = [run(signal => analyzeText(text, { signal, context, ageGroup, externalLLMConsent: externalAIConsent }), setTextState, externalAIConsent ? 120000 : 60000, 'Text analysis failed.')];
     if (files.length) {
-      tasks.push(run(signal => analyzeEEG(files, settings, signal), setEegState, 120000, 'EEG analysis failed.'));
+      tasks.push(run(signal => analyzeEEG(files, settings, context, ageGroup, externalAIConsent, signal), setEegState, externalAIConsent ? 180000 : 120000, 'EEG analysis failed.'));
     }
     await Promise.allSettled(tasks);
     if (active.current === controller) {
@@ -257,9 +267,16 @@ export default function SchizophreniaAssessment() {
             <p className="schizo-model">EEG Waveform Model V2 · Research prototype</p>
           </section>
         </div>
+
+        <IndividualContextForm module="schizophrenia" answers={context}
+          onChange={(key, value) => { setContext(previous => ({ ...previous, [key]: value })); clearResults(); }}
+          disabled={busy} />
+        <ExternalAIConsent individual mode="individual" ageGroup={ageGroup}
+          onAgeGroupChange={value => { setAgeGroup(value || ''); setExternalAIConsent(false); clearResults(); }}
+          checked={externalAIConsent} onChange={setExternalAIConsent} disabled={busy} />
         <div className="text-classifier-privacy schizo-privacy">
           <h3>Privacy</h3>
-          <p>Text and selected images are sent to the local analysis services only when you submit. Avoid personal identifiers, and use only de-identified research images. Clearing the form or leaving this page removes the inputs from this page’s memory.</p>
+          <p>Text, selected images, and any optional context answers are sent to the local analysis services only when you submit. Avoid personal identifiers, and use only de-identified research images. Clearing the form or leaving this page removes the inputs from this page’s memory.</p>
         </div>
         {formError && <p className="schizo-error" role="alert">{formError}</p>}
         <div className="text-classifier-actions schizo-actions">
@@ -275,19 +292,16 @@ export default function SchizophreniaAssessment() {
         <div className={`schizo-result-grid${eegState ? ' has-eeg' : ''}`}>
           {textState && <article className="screening-result-card" aria-live="polite">
             <h3>Text Analysis Result</h3>
-            <p className="schizo-model">MentalBERT V6</p>
             {textState.status === 'loading' && <p>Analyzing text…</p>}
             {textState.status === 'error' && <p className="schizo-error" role="alert">{textState.message}</p>}
-            {textState.status === 'done' && <p className="schizo-prediction">{TEXT_LABELS[textState.value.category]}</p>}
-            <p>Text category similarity is not a diagnosis and cannot establish or rule out schizophrenia.</p>
+            {textState.status === 'done' && <IndividualReport report={textState.value.report} markdown={textState.value.reportMarkdown} expectedModule="schizophrenia_text" />}
           </article>}
           {eegState && <article className="screening-result-card" aria-live="polite">
             <h3>EEG Analysis Result</h3>
-            <p className="schizo-model">EEG Waveform Model V2</p>
             {eegState.status === 'loading' && <p>Analyzing EEG images…</p>}
             {eegState.status === 'error' && <p className="schizo-error" role="alert">{eegState.message}</p>}
             {eegState.status === 'done' && <>
-              <p className="schizo-prediction">{EEG_LABELS[eegState.value.result]}</p>
+              <IndividualReport report={eegState.value.report} markdown={eegState.value.report_markdown} expectedModule="schizophrenia_eeg" />
               <p>Pages accepted: {eegState.value.pages_accepted} · Rejected: {eegState.value.pages_rejected}</p>
               {eegState.value.pages?.filter(page => !page.accepted).map((page, index) =>
                 <p key={index}>Rejected page: {page.reasons?.join('; ') || 'Compatibility checks failed.'}</p>)}

@@ -1,3 +1,6 @@
+import { parseIndividualReport } from './individualReport.js';
+import { validateIndividualContext } from './individualContext.js';
+
 export const ANXIETY_QUESTIONS = Object.freeze([
   '1. In a semester, how often you felt nervous, anxious or on edge due to academic pressure? ',
   '2. In a semester, how often have you been unable to stop worrying about your academic affairs? ',
@@ -40,16 +43,18 @@ export class AnxietyApiError extends Error {
   }
 }
 
-export async function analyzeAnxiety(responses, { signal } = {}) {
+export async function analyzeAnxiety(responses, { signal, context = {}, ageGroup = null, externalLLMConsent = false } = {}) {
   const validationError = validateAnxietyResponses(responses);
   if (validationError) throw new AnxietyApiError('validation', validationError);
+  const contextError = validateIndividualContext('academic_anxiety', context);
+  if (contextError) throw new AnxietyApiError('validation', contextError);
 
   let response;
   try {
     response = await fetch('/api/anxiety/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ responses }),
+      body: JSON.stringify({ responses, context, age_group: ageGroup || null, external_llm_consent: externalLLMConsent }),
       signal,
       cache: 'no-store',
     });
@@ -77,5 +82,10 @@ export async function analyzeAnxiety(responses, { signal } = {}) {
   if (!result || !ANXIETY_CATEGORIES.includes(result.category)) {
     throw new AnxietyApiError('service', 'We could not read the screening result. Please try again.');
   }
-  return { category: result.category };
+  try {
+    parseIndividualReport(result.report, result.report_markdown, 'academic_anxiety');
+  } catch {
+    throw new AnxietyApiError('service', 'We could not read the screening report. Please try again.');
+  }
+  return { category: result.category, report: result.report, reportMarkdown: result.report_markdown };
 }
