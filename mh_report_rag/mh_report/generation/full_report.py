@@ -34,9 +34,12 @@ SECTION_TITLES = (
     "Evidence and References",
 )
 
+ALL_IN_ONE_METHOD_SOURCES = ("kroenke2001", "levis2019", "spitzer2006", "chancellor2020")
+ALL_IN_ONE_SUPPORT_SOURCES = ("nimh_caring", "nimh_gad", "who_anxiety", "nimh_depression")
+
 MODULE_SOURCES = {
     "individual_depression": ("kroenke2001", "levis2019", "nimh_depression", "spitzer2006", "who_anxiety", "nimh_caring", "who_mhgap2023"),
-    "all_in_one": ("kroenke2001", "levis2019", "spitzer2006", "nimh_gad", "who_anxiety", "nimh_bipolar", "nimh_schizophrenia", "chancellor2020", "nimh_caring", "who_mhgap2023"),
+    "all_in_one": ALL_IN_ONE_METHOD_SOURCES + ALL_IN_ONE_SUPPORT_SOURCES,
     "academic_anxiety": ("who_anxiety", "nimh_gad", "nimh_caring", "who_dwm2020", "who_mhgap2023"),
     "bipolar": ("nimh_bipolar", "takwoingi2015", "mdq_meta2015", "nimh_caring", "who_mhgap2023"),
     "schizophrenia_text": ("nimh_schizophrenia", "who_schizophrenia", "chancellor2020", "nimh_caring", "who_mhgap2023"),
@@ -54,7 +57,7 @@ MODULE_DISPLAY = {
 
 MODULE_INSTRUCTIONS = {
     "individual_depression": "Explain the depression-related and anxiety-related questionnaire interpretations separately. PHQ-9 question nine is handled by deterministic safety code and is not in these facts.",
-    "all_in_one": "Keep questionnaire interpretations and each experimental category separate. Do not add, rank, or compare them. Text categories are not clinical probabilities; experimental categories are not findings about the person.",
+    "all_in_one": "Explain how questionnaire interpretations and experimental text categories differ. Keep them separate and do not aggregate, rank, or treat agreement as confirmation. Text categories are not clinical probabilities or findings about the person.",
     "academic_anxiety": "This model uses an academic-pressure questionnaire. It is not the GAD-7 and must not be described as a general anxiety assessment or as validated by GAD-7 evidence.",
     "bipolar": "This small-dataset experimental model category cannot confirm or rule out bipolar disorder. Do not turn the category into a clinical finding.",
     "schizophrenia_text": "This is a research-text category, not an assessment of the person. Do not infer symptoms from the category.",
@@ -285,6 +288,10 @@ def _near_duplicate(text, claims):
 
 def validate_claim_consistency(text: str, assessment_facts: dict, module: str) -> None:
     """Reject generated claims that conflict with supplied categories or bands."""
+    if module == "all_in_one" and re.search(
+        r"\b(?:academic[- ]anxiety|EEG|electroencephalograph\w*)\b", text, re.I
+    ):
+        raise ValueError("narrative mentions a screening outside its assessment facts")
     results = assessment_facts.get("questionnaire_results", [])
     expected_bands = {}
     for result in results if isinstance(results, list) else []:
@@ -429,30 +436,59 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
     records = load_register()
     allowed = tuple(source for source in MODULE_SOURCES[module]
                     if source in records and records[source].use != "internal")
+    text_themes = assessment_facts.get("self_reported_text_themes", [])
+    standalone_text = module == "schizophrenia_text" and "self_reported_text_themes" in assessment_facts
+    text_retrieval_section = 5 if text_themes else 3
+    reported_terms = []
+    if module == "all_in_one":
+        for result in assessment_facts.get("questionnaire_results", []):
+            reported_terms.extend(experience.rsplit(" (", 1)[0]
+                                  for experience in result.get("reported_experiences", [])[:2])
+        reported_terms.extend(assessment_facts.get("self_reported_text_themes", [])[:2])
+        if context_answers.get("sleep_quality") in ("Poor", "Very poor"):
+            reported_terms.append("sleep difficulties")
+        if context_answers.get("stress_level") in ("High", "Very high"):
+            reported_terms.append("stress")
+        reported_terms = list(dict.fromkeys(reported_terms))
     evidence_by_section = {}
     prompt_sections = []
     for index, (title, query) in enumerate(zip(SECTION_TITLES, QUERIES), start=1):
+        section_sources = allowed
+        if module == "all_in_one":
+            if index in (1, 7):
+                section_sources = tuple(source for source in ALL_IN_ONE_METHOD_SOURCES if source in allowed)
+            elif index in (5, 6):
+                section_sources = tuple(source for source in ALL_IN_ONE_SUPPORT_SOURCES if source in allowed)
+            else:
+                section_sources = ()
+        elif standalone_text:
+            if index != text_retrieval_section:
+                section_sources = ()
+            elif not text_themes:
+                section_sources = tuple(source for source in allowed if source == "chancellor2020")
         try:
             retrieval_mode = "hybrid" if getattr(retriever, "embedder", None) is not None else "bm25"
-            themes = assessment_facts.get("self_reported_text_themes", [])
-            # Keep retrieval focused on the section's purpose. These are local,
-            # recognized themes, never the raw submitted passage.
-            if module == "all_in_one" and index in (2, 3, 4, 5):
-                context_terms = []
-                if context_answers.get("sleep_quality") in ("Poor", "Very poor"):
-                    context_terms.append("sleep difficulties")
-                if context_answers.get("stress_level") in ("High", "Very high"):
-                    context_terms.append("stress")
+            search_query = query
+            if module == "all_in_one" and index in (1, 7):
+                search_query += " self-report questionnaire validity experimental text classification limitations"
+            elif module == "all_in_one":
+                terms = reported_terms.copy()
                 if index == 5 and context_answers.get("support_preference") == "Someone to talk with":
-                    context_terms.append("social support talking")
-                search_query = query + " " + " ".join([*themes, *context_terms])
-            elif themes and module == "all_in_one" and index == 6:
-                search_query = query + " " + " ".join(themes)
-            else:
-                search_query = query
-            found = retriever.search(search_query, top_k=3, mode=retrieval_mode, source_ids=allowed,
+                    terms.append("social support talking")
+                search_query = " ".join([query, *terms])
+            elif standalone_text and index == text_retrieval_section:
+                search_query = (" ".join([query, *text_themes]) if text_themes else
+                                "social media mental health text classification construct validity limitations")
+            found = retriever.search(search_query, top_k=6 if module == "all_in_one" else 3,
+                                     mode=retrieval_mode, source_ids=section_sources,
                                      max_per_source=2, min_matched_terms=2,
-                                     min_term_fraction=0.2).passages
+                                     min_term_fraction=0.2).passages if section_sources else []
+            if module == "all_in_one":
+                found = [
+                    passage for passage in found
+                    if passage.section.strip().casefold() not in {"references", "bibliography"}
+                    and len(re.findall(r"\bdoi:\s*10\.", passage.text, re.I)) < 2
+                ][:3]
         except (RetrievalError, OSError, ValueError):
             found = []
         evidence_by_section[index] = {f"P{index}_{offset}": passage
@@ -460,7 +496,7 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
         prompt_sections.append({
             "title": title,
             "writing_goal": SECTION_GUIDANCE[index - 1],
-            "evidence": [{"label": label, "title": passage.title,
+            "evidence": [{"label": label, "title": records[passage.source_id].title if module == "all_in_one" else passage.title,
                           "source_id": passage.source_id, "limitations": passage.limitations,
                           "content_type": passage.content_type,
                           "text": " ".join(passage.text.split())}
@@ -507,7 +543,46 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
                                   "without claiming causation. A general statement about relaxation, activities, "
                                   "or healthy habits is not an acceptable substitute. In section six, connect "
                                   "professional support to a reported concern or impact. Do not recommend "
-                                  "medical examinations or tests unless the user reported a relevant concern.")
+                                  "medical examinations or tests unless the user reported a relevant concern. "
+                                  "If no experiences were endorsed, use the actual questionnaire interpretations "
+                                  "in sections two and three and avoid implying that symptoms were reported. "
+                                  "In section four, when the facts contain no reported impact, say the effect "
+                                  "on daily life is unclear. Anchor that uncertainty to an exact questionnaire "
+                                  "interpretation or reported experience and set assessment_result=true. "
+                                  "Never infer a reason for taking the assessment or a support preference "
+                                  "when those answers are absent. If there is no reported concern or impact, "
+                                  "frame professional support as available if concerns arise.")
+                system_prompt += (
+                    "\nIn the overview, explain one meaningful difference between the actual questionnaire "
+                    "bands and the supplied text classifications. The questionnaires group self-reported "
+                    "symptoms across their items; the experimental classifiers categorize writing. An apparent "
+                    "mismatch reflects the different inputs and outputs and neither validates the other. "
+                    "When the multiclass label is unclear, say that the text model did not distinguish a "
+                    "category. Never treat any classification as an endorsed experience or as evidence of "
+                    "a condition. Keep this comparison in the overview. Use each later section for a distinct "
+                    "observation or action, tied to the person's actual responses or locally recognized themes, "
+                    "and omit boilerplate. Sections two through four describe supplied responses and context "
+                    "using assessment or context tags only. For research or advice in other sections, cite "
+                    "only passages that directly support the specific claim. Do not invent "
+                    "source titles; reference labels are resolved to the registered titles by the application. "
+                    "Leave Academic Anxiety and EEG out of the narrative. Academic Anxiety was not performed "
+                    "in this assessment, and optional EEG findings and limitations are reported separately."
+                )
+        if standalone_text and text_themes:
+            system_prompt += (
+                "\nWrite only sections three and five. In section three, summarize a distinct theme "
+                "from the person's writing as their own description. In section five, give one "
+                "practical next step tied to a supplied theme and cite an applicable passage. "
+                "Use the supplied theme wording and assessment_result=true in both sections. "
+                "Do not discuss optional questions or interpret the category as a personal finding."
+            )
+        elif standalone_text:
+            system_prompt += (
+                "\nWrite one brief claim in section three only. Explain a limitation of research-text "
+                "classification, grounded in the supplied passage and tagged assessment_result=true. "
+                "Use no second-person language. No personal themes were established, so do not infer "
+                "symptoms, experiences or support needs. Leave all other claim lists empty."
+            )
         raw = llm.generate_json(system_prompt, prompt)  # one call; retry is owned by the caller
     except Exception as error:
         reason = error.reason if isinstance(error, LLMError) else "provider_error"
@@ -520,6 +595,10 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
         used_sources = set()
         layout = []
         audit = []
+        allow_local_sections = (
+            module == "all_in_one" and require_all_sections and base_data is not None
+            and getattr(llm, "discard_invalid_claims", False)
+        )
         for index, section in enumerate(generated.sections, start=1):
             passage_map = evidence_by_section[index]
             claims = []
@@ -540,6 +619,15 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
                         raise NarrativeValidationError("unknown_context")
                     if item.assessment_result and not assessment_facts:
                         raise NarrativeValidationError("missing_assessment")
+                    if standalone_text and (
+                        index not in {3, 5} or not item.assessment_result
+                        or (text_themes and not any(theme.casefold() in item.text.casefold() for theme in text_themes))
+                        or (not text_themes and (index != 3 or not item.passages
+                            or re.search(r"\b(?:you|your|yours)\b", item.text, re.I)))
+                        or _unsupported_experiences(item.text, assessment_facts, {})
+                        or _asserts_unsupported_causality(item.text)
+                    ):
+                        raise NarrativeValidationError("missing_personal_support")
                     if not item.passages and not item.context_fields and not item.assessment_result:
                         raise NarrativeValidationError("missing_support")
                     # Natural language may legitimately use the same short symptom
@@ -579,12 +667,16 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
                         raise NarrativeValidationError("unknown_passage")
                     if require_all_sections and index == 7 and not item.passages:
                         raise NarrativeValidationError("missing_reference_support")
-                    support = [passage_map[label].text for label in item.passages]
-                    if module == "all_in_one" and index == 5:
+                    cited_passages = [passage_map[label] for label in item.passages]
+                    if (module == "all_in_one" or standalone_text) and index == 5:
                         action_topics = _topics(item.text)
-                        evidence_topics = _topics(" ".join(support))
-                        if not action_topics or not action_topics.intersection(evidence_topics):
+                        cited_passages = [
+                            passage for passage in cited_passages
+                            if action_topics.intersection(_topics(passage.text))
+                        ]
+                        if not cited_passages:
                             raise NarrativeValidationError("unrelated_recommendation_evidence")
+                    support = [passage.text for passage in cited_passages]
                     fact_parts = []
                     if item.assessment_result:
                         fact_parts.append(json.dumps(assessment_facts, ensure_ascii=False))
@@ -601,9 +693,9 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
                                 else "evidence_overlap" if any("content words" in p for p in problems)
                                 else "format_or_safety")
                         raise NarrativeValidationError(code)
-                    if module == "all_in_one" and _near_duplicate(item.text, claims):
+                    if (module == "all_in_one" or standalone_text) and _near_duplicate(item.text, claims):
                         raise NarrativeValidationError("repeated_answer")
-                    source_ids = list(dict.fromkeys(passage_map[label].source_id for label in item.passages))
+                    source_ids = list(dict.fromkeys(passage.source_id for passage in cited_passages))
                     used_sources.update(source_ids)
                     claims.append(Claim(text=item.text.strip(), sources=source_ids))
                 except ValueError as error:
@@ -616,7 +708,7 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
             audit.append({"section": index, "accepted": len(claims), "rejected": len(rejected),
                           "rejection_codes": sorted(set(rejected))})
             accepted = bool(claims)
-            if not claims and not require_all_sections:
+            if not claims and (not require_all_sections or allow_local_sections):
                 if base_data and getattr(llm, "discard_invalid_claims", False):
                     original = base_data["layout"][index - 1]
                     claims = [Claim.model_validate(claim) for claim in original["claims"]]
@@ -643,14 +735,13 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
                                     else "local_only"),
                 "external_request_attempted": True,
             }
-        ai_sections = [section["number"] for section in layout if section["status"] == "supported"]
-        # Strict All-in-One mode never fills a missing section locally.
+        ai_sections = [entry["section"] for entry in audit if entry["accepted"]]
         declined = context_answers.get("support_preference") == "I am not looking for a next step right now"
         required = (2, 3, 4) if declined else (2, 3, 4, 5)
         if require_all_sections:
             required = tuple(range(1, 8))
         generated_any = (all(n in ai_sections for n in required)
-                         if module == "all_in_one" else bool(ai_sections))
+                         if module == "all_in_one" and not allow_local_sections else bool(ai_sections))
         if not generated_any:
             if require_all_sections:
                 error = FullNarrativeError(request_attempted=True, reason="validation_failed")
@@ -696,7 +787,7 @@ def _generate_full_report_once(base_data: dict | None = None, *, module: str, as
             "references": [reference for source_id, reference in existing_refs.items()
                            if source_id in cited],
             "generation_mode": ("external_gemini_only"
-                                if require_all_sections and module == "all_in_one"
+                                if require_all_sections and module == "all_in_one" and ai_sections == list(range(1, 8))
                                 else "local_with_external_ai_narrative" if generated_any else "local_only"),
             "external_request_attempted": True,
         })

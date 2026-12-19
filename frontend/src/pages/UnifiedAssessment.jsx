@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from '../components/SiteLink.jsx';
 import AssessmentReport from '../components/AssessmentReport.jsx';
 import ExternalAIConsent from '../components/ExternalAIConsent.jsx';
-import IndividualContextForm from '../components/IndividualContextForm.jsx';
 import ReportDownload from '../components/ReportDownload.jsx';
-import { BIPOLAR_CATEGORY_COPY, BIPOLAR_QUESTIONS, validateBipolarAnswers } from '../lib/bipolar.js';
-import { CLASSIFICATION_COPY } from '../lib/schizophrenia.js';
+import UnifiedEeg, { UnifiedEegResult } from '../components/UnifiedEeg.jsx';
+import { BIPOLAR_QUESTIONS, validateBipolarAnswers } from '../lib/bipolar.js';
 import { CONTEXT_QUESTIONS, GAD7_QUESTIONS, PHQ9_QUESTIONS, SCORED_CHOICES } from '../lib/questionnaireContent.js';
-import { canSubmitUnifiedAssessment, isEligibleAdultAgeGroup, submitUnifiedAssessment, UNIFIED_MAX_TEXT_LENGTH, validateUnifiedText } from '../lib/unified.js';
-import { validateAllInOneContext } from '../lib/individualContext.js';
+import { canSubmitUnifiedAssessment, countUnifiedWords, isEligibleAdultAgeGroup, submitUnifiedAssessment, UNIFIED_GLANCE_TITLE, UNIFIED_MAX_TEXT_LENGTH, UNIFIED_MIN_TEXT_WORDS, UNIFIED_PHRASE_ALERT, unifiedReportRows, validateUnifiedText } from '../lib/unified.js';
+import { analyzeUnifiedEeg, emptyUnifiedEeg, validateUnifiedEeg } from '../lib/unifiedEeg.js';
 
-const LABEL_TITLES = { anxiety: 'Anxiety', bipolar: 'Bipolar', depression: 'Depression', ordinary: 'Ordinary text', schizophrenia: 'Schizophrenia' };
 const DISCLAIMER = 'These results are experimental screenings, not a clinical diagnosis or substitute for professional assessment or care.';
 
 function ScoredQuestion({ prefix, number, question, value, onChange, disabled, choices = SCORED_CHOICES }) {
@@ -52,7 +50,8 @@ export default function UnifiedAssessment() {
   const [phq9, setPhq9] = useState(() => Array(9).fill(null));
   const [gad7, setGad7] = useState(() => Array(7).fill(null));
   const [context, setContext] = useState({});
-  const [reportContext, setReportContext] = useState({});
+  const [eeg, setEeg] = useState(emptyUnifiedEeg);
+  const [eegResult, setEegResult] = useState(null);
   const [externalAIConsent, setExternalAIConsent] = useState(false);
   const [bipolar, setBipolar] = useState(buildEmptyBipolarAnswers);
   const [result, setResult] = useState(null);
@@ -61,12 +60,13 @@ export default function UnifiedAssessment() {
   const active = useRef(null);
   const input = useRef(null);
   const textLength = Array.from(text).length;
+  const textError = validateUnifiedText(text);
+  const eegValidation = validateUnifiedEeg(eeg);
 
-  const isComplete = !validateUnifiedText(text) &&
+  const isComplete = !textError && !eegValidation &&
     phq9.every(answer => Number.isInteger(answer) && answer >= 0 && answer <= 3) &&
     gad7.every(answer => Number.isInteger(answer) && answer >= 0 && answer <= 3) &&
     CONTEXT_QUESTIONS.every(({ key, choices }) => choices.includes(context[key])) &&
-    !validateAllInOneContext(reportContext) &&
     !validateBipolarAnswers(bipolar);
   const adultAgeSelected = isEligibleAdultAgeGroup(context.age_group);
   const canSubmit = canSubmitUnifiedAssessment({
@@ -78,10 +78,14 @@ export default function UnifiedAssessment() {
       ? 'To generate this report, an eligible adult must opt in to external AI. Without consent, no report is generated.'
       : 'All required answers are complete.';
 
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => () => {
+    active.current?.abort();
+    active.current = null;
+  }, []);
 
   function clearPriorResult() {
     setResult(null);
+    setEegResult(null);
     setError('');
   }
 
@@ -90,7 +94,8 @@ export default function UnifiedAssessment() {
     active.current = null;
     setText(''); setPhq9(Array(9).fill(null)); setGad7(Array(7).fill(null));
     setContext({}); setExternalAIConsent(false); setBipolar(buildEmptyBipolarAnswers());
-    setReportContext({});
+    setEeg(emptyUnifiedEeg());
+    setEegResult(null);
     setResult(null); setError(''); setBusy(false);
     input.current?.focus();
   }
@@ -102,22 +107,21 @@ export default function UnifiedAssessment() {
 
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (active.current) return;
     clearPriorResult();
     const payload = {
       text,
       phq9_responses: phq9,
       gad7_responses: gad7,
       context_answers: context,
-      report_context: reportContext,
       external_llm_consent: externalAIConsent,
       bipolar_answers: Object.fromEntries(Object.entries(bipolar).map(([key, value]) => [
         key,
         ['Concentration', 'Optimisim'].includes(key) && value !== '' ? Number(value) : value,
       ])),
     };
-    const invalid = !isComplete ? 'Complete every question in each section before submitting.' : '';
-    if (invalid) { setError(invalid); input.current?.focus(); return; }
+    if (textError) { setError(textError); input.current?.focus(); return; }
+    if (!isComplete) { setError(eegValidation || 'Complete every question in each section before submitting.'); return; }
     if (adultAgeSelected && !externalAIConsent) {
       setError('Explicit consent is required to generate the All-in-One AI report for an eligible adult.');
       return;
@@ -125,14 +129,21 @@ export default function UnifiedAssessment() {
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
-    try {
-      const value = await submitUnifiedAssessment(payload, { signal: controller.signal });
-      if (active.current === controller) setResult(value);
-    } catch (failure) {
-      if (active.current === controller && failure.name !== 'AbortError') setError(failure.message);
-    } finally {
-      if (active.current === controller) { active.current = null; setBusy(false); }
+    const options = { signal: controller.signal };
+    const [core, optionalEeg] = await Promise.allSettled([
+      submitUnifiedAssessment(payload, options),
+      eeg.files.length ? analyzeUnifiedEeg(eeg, options) : null,
+    ]);
+    if (active.current !== controller) return;
+    const eegOutput = optionalEeg.status === 'fulfilled' ? optionalEeg.value : { error: 'EEG analysis failed. Please try again.' };
+    setEegResult(eegOutput);
+    if (core.status === 'fulfilled') {
+      setResult(core.value);
+    } else {
+      setError(core.reason.message);
     }
+    active.current = null;
+    setBusy(false);
   }
 
   const ruleDecision = result?.text_analysis.decided_by.startsWith('rule:');
@@ -145,7 +156,7 @@ export default function UnifiedAssessment() {
         <p className="screening-quote">Share a passage and complete each section for separate experimental screening results.</p>
       </header>}
       {!result && <aside className="text-classifier-notice">
-        <p>{DISCLAIMER} Text-category scores are not clinical probabilities. Avoid names and other identifying details. Responses are processed for this submission and are not saved by this feature. The EEG image workflow remains separate.</p>
+        <p>{DISCLAIMER} Text-category scores are not clinical probabilities. Avoid names and other identifying details. Responses are processed for this submission and are not saved by this feature. EEG images are processed separately by the local EEG service.</p>
       </aside>}
 
       {!result && <form className="assessment-form unified-form" onSubmit={submit} noValidate aria-busy={busy}>
@@ -155,8 +166,12 @@ export default function UnifiedAssessment() {
           <label htmlFor="unified-text">Your text</label>
           <textarea id="unified-text" ref={input} value={text} rows={7} disabled={busy}
             onChange={event => { setText(event.target.value); clearPriorResult(); }}
-            placeholder="Write a passage in your own words…" aria-describedby="unified-count" />
-          <p id="unified-count" className="text-character-count">{textLength.toLocaleString('en-US')} / {UNIFIED_MAX_TEXT_LENGTH.toLocaleString('en-US')} characters</p>
+            placeholder="Write a passage in your own words…" aria-describedby={`unified-count${textError ? ' unified-text-error' : ''}`}
+            aria-invalid={(!!text && !!textError) || undefined} />
+          <p id="unified-count" className="text-character-count">
+            {countUnifiedWords(text)} words / {UNIFIED_MIN_TEXT_WORDS} minimum · {textLength.toLocaleString('en-US')} / {UNIFIED_MAX_TEXT_LENGTH.toLocaleString('en-US')} characters
+          </p>
+          {textError && <p id="unified-text-error" className="assessment-message assessment-message--error">{textError}</p>}
         </section>
 
         <section className="unified-section">
@@ -177,11 +192,8 @@ export default function UnifiedAssessment() {
           <p className="unified-section-note">These model inputs form an experimental screening prototype, not a clinical questionnaire.</p>
         </section>
 
-        <section className="unified-section">
-          <IndividualContextForm module="unified" unified answers={reportContext}
-            onChange={(key, value) => { setReportContext(previous => ({ ...previous, [key]: value })); clearPriorResult(); }}
-            disabled={busy} />
-        </section>
+        <UnifiedEeg value={eeg} onChange={value => { setEeg(value); clearPriorResult(); }}
+          disabled={busy} validation={eegValidation} />
 
         <ExternalAIConsent mode="unified" ageGroup={context.age_group} checked={externalAIConsent}
           onChange={setExternalAIConsent} disabled={busy} />
@@ -193,25 +205,27 @@ export default function UnifiedAssessment() {
       </form>}
 
       {busy && <p className="assessment-message" role="status">Running each assessment independently…</p>}
+      {!result && eegResult && <UnifiedEegResult eeg={eegResult} />}
       {result && <section className="screening-results unified-results" aria-label="All-in-One screening results" aria-live="polite">
-        <AssessmentReport report={result.report} mode="all_in_one" title="All-in-One Screening Report" />
-        <ReportDownload markdown={result.reportMarkdown} />
-        <p className="unified-report-note">Each experimental model result uses a separate method. Text-category scores are not clinical probabilities.</p>
-        <article className="screening-result-card">
-          <h3>Text screening output</h3>
-          <p className="unified-prediction">{result.text_analysis.unclear ? result.text_analysis.title : LABEL_TITLES[result.text_analysis.label]}</p>
-          {result.text_analysis.short_text_warning && <p className="assessment-message assessment-message--safety">The text was very short, so its category may be unclear.</p>}
-          {result.text_analysis.unclear && <p className="assessment-message assessment-message--safety">The classifier could not clearly distinguish a text category. This is not a clinical finding.</p>}
-          {ruleDecision && <p className="assessment-message assessment-message--safety">A fixed text rule influenced this result. These rules can misclassify language, including grief-related text, and are not clinically reliable.</p>}
-          <p className="unified-score-note">This experimental text category is not a clinical probability or diagnosis.</p>
-        </article>
-        <article className="screening-result-card"><h3>Bipolar assessment</h3><p className="unified-prediction">{BIPOLAR_CATEGORY_COPY[result.bipolar.category]}</p><p>This experimental model is based on a small dataset and cannot confirm or rule out bipolar disorder.</p></article>
-        <article className="screening-result-card"><h3>Schizophrenia-related text classification</h3><p className="unified-prediction">{CLASSIFICATION_COPY[result.schizophrenia_text.category]}</p><p>This experimental text classification is not a diagnosis and cannot establish or rule out schizophrenia.</p></article>
-        {result.text_analysis.crisis_flag && <aside className="assessment-message assessment-message--safety" role="status">
-          <strong>An automated phrase flag was detected. It is not a safety assessment.</strong>
-          <p>If you may be in immediate danger, contact local emergency services or someone you trust now.</p>
-        </aside>}
-        <p className="screening-results__disclaimer">{DISCLAIMER} The text and questionnaire components are separate experimental outputs; seek professional assessment for concerns.</p>
+        <AssessmentReport report={result.report} mode="all_in_one" title="All-in-One Screening Report" beforeNarrative={<>
+          {result.text_analysis.crisis_flag && <aside className="assessment-message assessment-message--safety" role="status">
+            <strong>{UNIFIED_PHRASE_ALERT[0]}</strong>
+            <p>{UNIFIED_PHRASE_ALERT[1]}</p>
+          </aside>}
+          <article className="assessment-report__section assessment-report__results" aria-labelledby="unified-glance-heading">
+            <h3 id="unified-glance-heading">{UNIFIED_GLANCE_TITLE}</h3>
+            <table className="assessment-report__results-table" aria-labelledby="unified-glance-heading"><tbody>
+              {unifiedReportRows(result).map(([label, value]) =>
+                <tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}
+            </tbody></table>
+            {result.text_analysis.short_text_warning && <p className="assessment-message assessment-message--safety">The text was very short, so its category may be unclear.</p>}
+            {result.text_analysis.unclear && <p className="assessment-message assessment-message--safety">The classifier could not clearly distinguish a text category. This is not a clinical finding.</p>}
+            {ruleDecision && <p className="assessment-message assessment-message--safety">A fixed text rule influenced this result. These rules can misclassify language, including grief-related text, and are not clinically reliable.</p>}
+            <p>Each screening uses a separate method. Experimental text categories do not represent clinical probabilities. The bipolar model uses a small dataset. These screenings cannot establish or rule out a condition or replace professional assessment.</p>
+          </article>
+          <UnifiedEegResult eeg={eegResult} />
+        </>} />
+        <ReportDownload printOnly />
         <button className="button button--outline screening-results__retake" type="button" onClick={reset}>Retake All-in-One Assessment</button>
       </section>}
     </main>

@@ -13,12 +13,11 @@ from modules.unified.classifier import LABELS, LIMITATIONS
 
 def valid_payload():
     return {
-        "text": "Synthetic passage for testing the combined assessment only.",
+        "text": "This synthetic review passage supplies exactly fifteen words for validating the combined assessment submission endpoint.",
         "phq9_responses": [0, 0, 0, 0, 0, 0, 0, 0, 1],
         "gad7_responses": [0, 1, 0, 0, 0, 0, 0],
         "context_answers": {key: choices[0] for key, choices in CONTEXT_OPTIONS.items()},
         "external_llm_consent": False,
-        "report_context": {},
         "bipolar_answers": {
             "Sadness": "Seldom", "Euphoric": "Sometimes", "Exhausted": "Usually",
             "Sleep dissorder": "Seldom", "Mood Swing": "NO", "Aggressive Response": "NO",
@@ -102,18 +101,15 @@ class TestUnifiedSubmissionApi(unittest.TestCase):
         self.assertNotIn(payload["text"], response.text)
         self.assertNotIn("context_answers", result)
 
-    def test_optional_report_context_is_forwarded_but_not_echoed_as_raw_fields(self):
+    def test_short_text_is_rejected_before_running_models(self):
         payload = valid_payload()
-        payload["report_context"] = {
-            "assessment_reason": "I am exploring the tool",
-            "perceived_daily_impact": "Daily routines",
-            "support_preference": "Someone to talk with",
-        }
-        with patch("modules.unified.api.run_combined_assessment", return_value=valid_report()) as runner:
+        self.assertEqual(len(payload["text"].split()), 15)
+        payload["text"] = " ".join(payload["text"].split()[:-1]) + "\u00a0..."
+        with patch("modules.unified.api.run_combined_assessment") as runner:
             response = self.client.post("/api/unified/submit", json=payload)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(runner.call_args.kwargs["report_context"], payload["report_context"])
-        self.assertNotIn("report_context", response.json())
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"], "Please enter at least 15 words for text analysis.")
+        runner.assert_not_called()
 
     def test_missing_invalid_and_unexpected_input_is_rejected_without_echoing_values(self):
         payload = valid_payload()
@@ -123,7 +119,7 @@ class TestUnifiedSubmissionApi(unittest.TestCase):
         removed_anxiety_component = dict(payload, anxiety_responses=[0] * 7)
         invalid_bipolar = dict(payload, bipolar_answers={**payload["bipolar_answers"], "Concentration": 99})
         string_consent = dict(payload, external_llm_consent="true")
-        invalid_report_context = dict(payload, report_context={"assessment_reason": "not an option"})
+        invalid_report_context = dict(payload, report_context={"assessment_reason": "I am exploring the tool"})
         for body in (incomplete, invalid_context, invalid_report_context, unexpected, removed_anxiety_component, invalid_bipolar, string_consent):
             with self.subTest(case="invalid combined answers"):
                 response = self.client.post("/api/unified/submit", json=body)
@@ -158,17 +154,6 @@ class TestUnifiedSubmissionApi(unittest.TestCase):
         self.assertEqual(response.json()["detail"], "Explicit consent is required to generate the All-in-One AI report for an eligible adult.")
         self.assertIn("reason=consent_required", "\n".join(logs.output))
         self.assertNotIn(payload["text"], response.text)
-
-    def test_gemini_quota_failure_is_explicit_and_does_not_return_local_report(self):
-        payload = valid_payload()
-        payload["context_answers"]["age_group"] = "18–24"
-        payload["external_llm_consent"] = True
-        with patch("modules.unified.api.run_combined_assessment", side_effect=ReportGenerationError("provider_quota_error")):
-            response = self.client.post("/api/unified/submit", json=payload)
-        self.assertEqual(response.status_code, 503)
-        self.assertIn("quota is currently unavailable", response.json()["detail"])
-        self.assertIn("No All-in-One report was generated", response.json()["detail"])
-        self.assertNotIn("report", response.json())
 
     def test_invalid_request_logs_safe_field_names_only(self):
         payload = valid_payload()

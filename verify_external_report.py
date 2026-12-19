@@ -250,7 +250,7 @@ def main():
     bipolar.update({key: bounds[0] for key, bounds in NUMERIC_RANGES.items()})
     payload = {"text": "I have difficulty sleeping. I find it hard to trust people and I have been withdrawing from others. My thoughts feel confusing and this affects my studies.",
                "phq9_responses": [1, 1, 1, 0, 0, 0, 0, 0, 0], "gad7_responses": [1, 1, 1, 0, 0, 0, 0],
-               "context_answers": context, "bipolar_answers": bipolar, "report_context": {},
+               "context_answers": context, "bipolar_answers": bipolar,
                "external_llm_consent": args.live}
     payload["phq9_responses"] = [1, 1, 1] + [0] * 6
     payload["gad7_responses"] = [1, 1, 1] + [0] * 4

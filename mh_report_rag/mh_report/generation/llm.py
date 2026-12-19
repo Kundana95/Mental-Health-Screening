@@ -125,11 +125,13 @@ class GeminiClient:
     discard_invalid_claims = True
 
     def __init__(self, model: str | None = None, api_key: str | None = None,
-                 base_url: str = DEFAULT_BASE, timeout: float = 180.0):
+                 base_url: str = DEFAULT_BASE, timeout: float = 180.0, max_attempts: int = 3):
         self.model = model or os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL
         self.name = self.model
         self._key = api_key or os.environ.get("GEMINI_API_KEY")
         self.base_url, self.timeout = base_url.rstrip("/"), timeout
+        self.max_attempts = max_attempts
+        self.thinking_level: str | None = None
 
     def generate_json(self, system: str, prompt: str) -> str:
         if not self._key:
@@ -141,6 +143,8 @@ class GeminiClient:
             "generationConfig": {"maxOutputTokens": 6000,
                                  "responseMimeType": "application/json"},
         }
+        if self.thinking_level is not None:
+            body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
         # The older slot generator has a different response contract.
         try:
             facts = json.loads(prompt)
@@ -158,7 +162,7 @@ class GeminiClient:
         logger.info("external report request initiated provider=gemini model=%s", self.name)
         # Retry only explicit temporary provider failures. A timeout may have
         # already been processed, so it is not retried automatically.
-        for attempt in range(3):
+        for attempt in range(self.max_attempts):
             try:
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:
                     payload = json.loads(response.read().decode("utf-8"))
@@ -179,7 +183,7 @@ class GeminiClient:
                 # A 429 is an exhausted/rate-limited quota response. Retrying it
                 # immediately can consume additional quota without improving
                 # the outcome; only retry transient server failures.
-                if error.code in (500, 502, 503, 504) and attempt < 2:
+                if error.code in (500, 502, 503, 504) and attempt + 1 < self.max_attempts:
                     retry_after = error.headers.get("Retry-After") if error.headers else None
                     try:
                         delay = min(30.0, max(0.0, float(retry_after))) if retry_after else (2 ** attempt) * 2

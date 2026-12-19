@@ -21,6 +21,7 @@ from modules.schizophrenia.api import router as schizophrenia_router
 from modules.bipolar.api import router as bipolar_router
 from modules.anxiety.api import router as anxiety_router
 from modules.unified.api import router as unified_router
+from modules.unified.classifier import MIN_TEXT_WORDS_MESSAGE
 from modules.reporting import (
     build_screening_report,
     canonical_results_from_assessment,
@@ -94,6 +95,10 @@ async def limit_request_body(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def safe_validation_error(request: Request, error: RequestValidationError):
     """Avoid echoing submitted values from framework validation errors."""
+    if request.url.path in {"/api/unified/analyze", "/api/unified/submit"} and any(
+        issue["type"] == "unified_minimum_words" for issue in error.errors()
+    ):
+        return JSONResponse(status_code=422, content={"detail": MIN_TEXT_WORDS_MESSAGE})
     if request.url.path == "/api/schizophrenia/analyze":
         return JSONResponse(
             status_code=422,

@@ -2,6 +2,7 @@ import { parseIndividualReport } from './individualReport.js';
 import { validateIndividualContext } from './individualContext.js';
 
 export const MAX_TEXT_LENGTH = 4000;
+export const MIN_TEXT_WORDS = 15;
 
 export const CLASSIFICATION_COPY = Object.freeze({
   schizophrenia_community: 'Text resembles schizophrenia.',
@@ -16,12 +17,19 @@ export class TextAnalysisError extends Error {
   }
 }
 
+export function countTextWords(text) {
+  return text.split(/[\p{White_Space}\u001c-\u001f]+/u).filter(part => /[\p{L}\p{N}]/u.test(part)).length;
+}
+
 export function validateText(text) {
-  if (typeof text !== 'string' || !text.trim()) {
+  if (typeof text !== 'string') {
     return 'Enter a paragraph before analyzing your text.';
   }
   if (Array.from(text).length > MAX_TEXT_LENGTH) {
     return `Use no more than ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters.`;
+  }
+  if (countTextWords(text) < MIN_TEXT_WORDS) {
+    return `Please enter at least ${MIN_TEXT_WORDS} words for text screening.`;
   }
   return '';
 }

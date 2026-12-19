@@ -425,6 +425,11 @@ h1, h2 { font-family: var(--serif); font-weight: 400; letter-spacing: -.025em; c
 .assessment-consent__age select { width: 100%; padding: 10px 12px; border: 1px solid #dfe5df; border-radius: 8px; background: #fffefa; color: #405850; font: inherit; }
 .assessment-report__insufficient { color: #65736c; font-style: italic; }
 .assessment-report__section { break-inside: avoid; }
+.assessment-report__print-brand, .assessment-report__print-limits { display: none; }
+.assessment-report__results-table { width: 100%; border-collapse: collapse; color: #5f716a; font-size: 14px; }
+.assessment-report__results-table th, .assessment-report__results-table td { padding: 6px 8px; text-align: left; vertical-align: top; }
+.assessment-report__results-table th { width: 42%; color: #405850; }
+.assessment-report__results-table tr + tr { border-top: 1px solid #e6e9e2; }
 #mindful-print-root { display: none; }
 @media print {
   @page { margin: 14mm; }
@@ -454,6 +459,33 @@ h1, h2 { font-family: var(--serif); font-weight: 400; letter-spacing: -.025em; c
   }
   #mindful-print-root p, #mindful-print-root li { orphans: 3; widows: 3; }
   #mindful-print-root a { color: #222; }
+
+  #mindful-print-root.mindful-print-all-in-one { font-size: 10pt; line-height: 1.4; }
+  .mindful-print-frame { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .mindful-print-frame > :is(thead, tfoot) > tr > td { height: 12mm; }
+  .mindful-print-frame > tbody > tr > td { padding: 0 14mm; vertical-align: top; }
+  .mindful-print-all-in-one .assessment-report__print-brand {
+    display: flex; align-items: center; gap: 5pt; margin-bottom: 5pt;
+    color: #405850; font: 600 16pt/1.2 var(--serif); break-after: avoid-page;
+  }
+  .mindful-print-all-in-one .assessment-report__print-brand svg { width: 17pt; height: 17pt; }
+  #mindful-print-root .assessment-report__print-limits { display: block; color: #485951; font-size: 9pt; }
+  #mindful-print-root.mindful-print-all-in-one h2 { margin-bottom: 10pt; font-size: 23pt; }
+  #mindful-print-root.mindful-print-all-in-one h4 { margin: 6pt 0 2pt; break-after: avoid-page; }
+  #mindful-print-root.mindful-print-all-in-one article {
+    margin: 0 0 8pt; padding: 5pt 0 0; border: 0; border-top: 1px solid #d9e4d9;
+    border-radius: 0; break-inside: auto; page-break-inside: auto;
+  }
+  #mindful-print-root.mindful-print-all-in-one .assessment-report__results { break-inside: avoid-page; }
+  #mindful-print-root.mindful-print-all-in-one .assessment-report__safety { background: #f0f4ee; }
+  #mindful-print-root.mindful-print-all-in-one .assessment-report__safety.is-urgent { background: #fbefe7; }
+  .mindful-print-all-in-one .assessment-report__generation-note { margin: 4pt 0 9pt; break-inside: avoid-page; }
+  .mindful-print-all-in-one .assessment-report__section-origin { break-after: avoid-page; }
+  .mindful-print-all-in-one .assessment-report__claims,
+  .mindful-print-all-in-one .assessment-report__references { display: block; line-height: 1.4; }
+  .mindful-print-all-in-one .assessment-report__references li { margin-bottom: 3pt; break-inside: avoid-page; }
+  .mindful-print-all-in-one .assessment-report__results-table { font-size: 10pt; }
+  .mindful-print-all-in-one .assessment-report__results-table :is(th, td) { padding: 3pt 5pt; }
 }
 
 @media (max-width: 580px) {

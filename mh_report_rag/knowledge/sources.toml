@@ -242,6 +242,7 @@ url = "https://pmc.ncbi.nlm.nih.gov/articles/PMC7093465"
 evidence_type = "critical review"
 topics = ["ml_screening", "schizophrenia"]
 limitations = "Covers papers from 2013 to 2018; newer language models are not included."
+public_limitations = "Covers earlier social media research and does not include newer language models."
 licence = "CC BY 4.0"
 use = "download"
 file = "chancellor2020.pdf"

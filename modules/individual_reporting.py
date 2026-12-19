@@ -7,9 +7,12 @@ category and, when provided, clearly marked self-reported context.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from modules.assessment_context import validate_individual_context
+
+logger = logging.getLogger(__name__)
 
 
 DISCLAIMER = (
@@ -91,6 +94,7 @@ def build_individual_model_report(
     }
 
     themes = []
+    standalone_text = module == "schizophrenia_text" and submitted_text is not None
     if module == "schizophrenia_text":
         from modules.schizophrenia.report_themes import reported_text_themes
         themes = reported_text_themes(submitted_text)
@@ -134,20 +138,26 @@ def build_individual_model_report(
             ),
         },
     ]
-    if module == "schizophrenia_text" and submitted_text is not None:
+    result_label = _result_label(module, category)
+    if standalone_text:
+        result_label = ("Schizophrenia-community research text" if category == "schizophrenia_community"
+                        else "General-community research text")
+        sections[0]["text"] = ("MentalBERT V6 classified the passage as closer to examples in the research-text "
+                               "category shown above. It classifies writing patterns and cannot establish symptoms "
+                               "or diagnose schizophrenia.")
         sections[2]["text"] = _text_pattern_summary(themes, context)
         sections[3]["text"] = _text_daily_life(themes, context)
         sections[4]["text"] = _text_recommendations(themes, context)
         sections[1]["text"] = ("The category describes similarities to research text. "
                                "It cannot establish what you are experiencing or why.")
-        sections[6]["text"] = ("Your own description and any optional answers are separate from "
+        sections[6]["text"] = ("Your own description is separate from "
                                "the experimental text category. This report cannot establish a diagnosis.")
     report = {
         "status": "complete",
         "module": module,
         "title": config["title"],
         "category": category,
-        "result_label": _result_label(module, category),
+        "result_label": result_label,
         "sections": sections,
         "disclaimer": config["disclaimer"],
         "generation": "deterministic_template",
@@ -155,19 +165,37 @@ def build_individual_model_report(
         "external_request_attempted": False,
         "references": [],
     }
+    if standalone_text:
+        report["disclaimer"] += " For concerns, speak with a qualified mental-health professional."
     if not external_llm_consent or age_group not in {"18–24", "25–34", "35–44", "45 and above"}:
+        if standalone_text:
+            logger.info("schizophrenia text report local reason=%s",
+                        "consent_not_granted" if not external_llm_consent else "age_not_eligible")
         return report
+    if standalone_text:
+        report["external_report_unavailable"] = True
 
     try:
         from modules.reporting import _get_retriever, get_llm_configuration
         from mh_report.generation import make_client
         from mh_report.generation.full_report import FullNarrativeError, MODULE_DISPLAY, generate_full_report
+        from mh_report.generation.llm import GeminiClient
 
         if not get_llm_configuration()["enabled"]:
+            if standalone_text:
+                logger.warning("schizophrenia text report local reason=provider_not_configured")
             return report
         llm = make_client()
         if llm is None or not llm.external:
+            if standalone_text:
+                logger.warning("schizophrenia text report local reason=external_provider_unavailable")
             return report
+        if standalone_text and isinstance(llm, GeminiClient):
+            llm.max_attempts = 1
+            llm.retry_validation = False
+            llm.timeout = min(llm.timeout, 90)
+            if llm.model == "gemini-3.5-flash":
+                llm.thinking_level = "low"
     except Exception as error:
         import logging
         logging.getLogger(__name__).warning(
@@ -189,7 +217,7 @@ def build_individual_model_report(
         ],
         "note": "This is an experimental model output, not a clinical finding.",
     }
-    if module == "schizophrenia_text" and themes:
+    if standalone_text or (module == "schizophrenia_text" and themes):
         facts["self_reported_text_themes"] = themes
     try:
         generated = generate_full_report(
@@ -198,6 +226,9 @@ def build_individual_model_report(
         )
     except FullNarrativeError as error:
         report["external_request_attempted"] = error.request_attempted
+        if standalone_text:
+            logger.warning("schizophrenia text report local reason=%s validation_code=%s attempted=%s",
+                           error.reason, getattr(error, "validation_code", None), error.request_attempted)
         return report
     except Exception as error:
         import logging
@@ -205,20 +236,13 @@ def build_individual_model_report(
             "individual narrative fell back to local report (error_type=%s)", type(error).__name__)
         return report
 
-    supported_sections = [
-        section for section in generated.get("sections", [])
-        if section.get("status") == "supported" and section.get("claims")
-    ]
     report["external_request_attempted"] = True
-    if not supported_sections:
-        return report
-
     references = generated["references"]
     by_id = {item["id"]: item for item in references}
+    applied = False
+    cited = set()
     for index, generated_section in enumerate(generated["sections"]):
-        # The external provider never sees the submitted paragraph. Keep the
-        # locally grounded observations and recommendations authoritative.
-        if module == "schizophrenia_text" and submitted_text is not None and index in {2, 3, 4}:
+        if standalone_text and index not in {2, 4}:
             continue
         if generated_section.get("status") != "supported" or not generated_section.get("claims"):
             continue
@@ -226,19 +250,22 @@ def build_individual_model_report(
         for claim in generated_section["claims"]:
             text = claim["text"]
             titles = [by_id[source]["title"] for source in claim["sources"] if source in by_id]
-            if titles:
+            if titles and not standalone_text:
                 text += " (Evidence: " + "; ".join(dict.fromkeys(titles)) + ")"
+            cited.update(claim["sources"])
             paragraphs.append(text)
         report["sections"][index]["text"] = " ".join(paragraphs)
-    if not any(section.get("status") == "supported" and section.get("claims")
-               for index, section in enumerate(generated["sections"])
-               if not (module == "schizophrenia_text" and submitted_text is not None and index in {2, 3, 4})):
+        applied = True
+    if not applied:
+        if standalone_text:
+            logger.warning("schizophrenia text report local reason=no_validated_narrative")
         return report
+    report.pop("external_report_unavailable", None)
     report["generation"] = "llm_narrative"
     report["generation_mode"] = "local_with_external_ai_narrative"
     report["references"] = [
         {key: value for key, value in source.items() if key not in {"id", "authors"}}
-        for source in references
+        for source in references if not standalone_text or source["id"] in cited
     ]
     return report
 
@@ -284,7 +311,7 @@ def _text_daily_life(themes: list[str], context: dict[str, str]) -> str:
         label = {"Relationships or social life": "relationships or social connections",
                  "Studies or work": "study or work responsibilities",
                  "Daily routines": "everyday routines", "More than one area": "more than one area of daily life"}[impact]
-        parts.append("In the optional context, you identified " + label + " as an area that may feel affected.")
+        parts.append("You identified " + label + " as an area that may feel affected.")
     return " ".join(parts) or "There was not enough clear information to describe an effect on daily life."
 
 
