@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from api import app
 from modules.unified.classifier import LABELS, LIMITATIONS
 
+VALID_TEXT = "This synthetic neutral passage contains enough words to exercise the experimental text classification endpoint in testing."
+
 
 def fake_result():
     return {
@@ -30,7 +32,7 @@ class TestUnifiedApi(unittest.TestCase):
     def test_valid_synthetic_submission_returns_all_category_scores_without_echoing_text(self):
         classifier = Mock()
         classifier.analyze.return_value = fake_result()
-        text = "Synthetic sample with several neutral words for testing."
+        text = VALID_TEXT
         with patch("modules.unified.api.get_classifier", return_value=classifier):
             response = self.client.post("/api/unified/analyze", json={"text": text})
 
@@ -45,7 +47,7 @@ class TestUnifiedApi(unittest.TestCase):
     def test_full_unicode_character_limit_is_accepted_without_truncation(self):
         classifier = Mock()
         classifier.analyze.return_value = fake_result()
-        text = "🌿" * 4000
+        text = VALID_TEXT + "🌿" * (4000 - len(VALID_TEXT))
         with patch("modules.unified.api.get_classifier", return_value=classifier):
             response = self.client.post("/api/unified/analyze", json={"text": text})
         self.assertEqual(response.status_code, 200)
@@ -60,7 +62,7 @@ class TestUnifiedApi(unittest.TestCase):
 
     def test_missing_model_returns_generic_unavailable_error(self):
         with patch("modules.unified.api.get_classifier", side_effect=RuntimeError("local path secret")):
-            response = self.client.post("/api/unified/analyze", json={"text": "Synthetic text input."})
+            response = self.client.post("/api/unified/analyze", json={"text": VALID_TEXT})
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("local path secret", response.text)
 
@@ -68,7 +70,7 @@ class TestUnifiedApi(unittest.TestCase):
         classifier = Mock()
         classifier.analyze.side_effect = RuntimeError("private model error")
         with patch("modules.unified.api.get_classifier", return_value=classifier):
-            response = self.client.post("/api/unified/analyze", json={"text": "Synthetic text input."})
+            response = self.client.post("/api/unified/analyze", json={"text": VALID_TEXT})
         self.assertEqual(response.status_code, 500)
         self.assertNotIn("private model error", response.text)
 

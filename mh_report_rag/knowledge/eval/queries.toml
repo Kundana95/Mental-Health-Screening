@@ -1,0 +1,214 @@
+# Labelled retrieval queries. relevant = "source_id::section" of project summaries.
+# style: "keyword" shares words with the passage, "paraphrase" mostly does not.
+# An empty list means the knowledge base should have no good answer.
+# The labels were written by an AI assistant: check and extend them yourself.
+
+[[query]]
+text = "PHQ-9 severity bands"
+style = "keyword"
+relevant = ["kroenke2001::PHQ-9 severity bands"]
+
+[[query]]
+text = "what does a depression questionnaire total of 12 fall into"
+style = "paraphrase"
+relevant = ["kroenke2001::PHQ-9 severity bands"]
+
+[[query]]
+text = "PHQ-9 cut-off 10 sensitivity and specificity"
+style = "keyword"
+relevant = ["kroenke2001::Accuracy of the cut-off of 10", "levis2019::Accuracy of the cut-off of 10 in a pooled analysis"]
+
+[[query]]
+text = "can a positive depression screen be a false alarm"
+style = "paraphrase"
+relevant = ["levis2019::What a positive screen means", "kroenke2001::Accuracy of the cut-off of 10"]
+
+[[query]]
+text = "GAD-7 mild moderate severe ranges"
+style = "keyword"
+relevant = ["spitzer2006::GAD-7 severity bands"]
+
+[[query]]
+text = "how accurate is the seven item worry questionnaire"
+style = "paraphrase"
+relevant = ["spitzer2006::Accuracy of the cut-off of 10"]
+
+[[query]]
+text = "GAD7 sensitivity specificity"
+style = "keyword"
+relevant = ["spitzer2006::Accuracy of the cut-off of 10"]
+
+[[query]]
+text = "symptoms of anxiety disorders"
+style = "keyword"
+relevant = ["who_anxiety::What anxiety disorders involve"]
+
+[[query]]
+text = "I keep feeling scared and tense and stay away from things that set it off"
+style = "paraphrase"
+relevant = ["who_anxiety::What anxiety disorders involve"]
+
+[[query]]
+text = "which therapy has the strongest evidence for anxiety"
+style = "paraphrase"
+relevant = ["who_anxiety::Support that helps"]
+
+[[query]]
+text = "daily habits that help with worry alongside therapy"
+style = "paraphrase"
+relevant = ["who_anxiety::Self-care alongside treatment", "nimh_caring::Looking after your mental health"]
+
+[[query]]
+text = "how is bipolar disorder diagnosed"
+style = "keyword"
+relevant = ["nimh_bipolar::How bipolar disorder is diagnosed"]
+
+[[query]]
+text = "why do mood swing conditions take years to identify"
+style = "paraphrase"
+relevant = ["nimh_bipolar::Why diagnosis can be difficult"]
+
+[[query]]
+text = "Mood Disorder Questionnaire sensitivity in primary care"
+style = "keyword"
+relevant = ["takwoingi2015::Accuracy outside mental health services", "mdq_meta2015::MDQ accuracy depends on who is screened"]
+
+[[query]]
+text = "can a short questionnaire miss people with bipolar disorder"
+style = "paraphrase"
+relevant = ["takwoingi2015::Accuracy outside mental health services", "mdq_meta2015::MDQ accuracy depends on who is screened"]
+
+[[query]]
+text = "HCL-32 and BSDS accuracy"
+style = "keyword"
+relevant = ["takwoingi2015::Accuracy of bipolar questionnaires in mental health services"]
+
+[[query]]
+text = "schizophrenia symptoms"
+style = "keyword"
+relevant = ["who_schizophrenia::Symptoms"]
+
+[[query]]
+text = "hearing voices and holding beliefs that are not true"
+style = "paraphrase"
+relevant = ["who_schizophrenia::Symptoms"]
+
+[[query]]
+text = "what causes schizophrenia"
+style = "keyword"
+relevant = ["who_schizophrenia::Causes"]
+
+[[query]]
+text = "can people recover from schizophrenia"
+style = "paraphrase"
+relevant = ["who_schizophrenia::Treatment and recovery"]
+
+[[query]]
+text = "predicting mental illness from Reddit posts"
+style = "paraphrase"
+relevant = ["chancellor2020::Social media labels are proxies, not diagnoses"]
+
+[[query]]
+text = "construct validity of social media mental health labels"
+style = "keyword"
+relevant = ["chancellor2020::Social media labels are proxies, not diagnoses"]
+
+[[query]]
+text = "reproducibility reporting in social media prediction studies"
+style = "keyword"
+relevant = ["chancellor2020::Reporting problems"]
+
+[[query]]
+text = "EEG machine learning accuracy for schizophrenia"
+style = "keyword"
+relevant = ["los2026::Reported accuracy of AI on EEG for schizophrenia"]
+
+[[query]]
+text = "PROBAST+AI risk of bias external validation"
+style = "keyword"
+relevant = ["los2026::Risk of bias"]
+
+[[query]]
+text = "is AI analysis of brain waves ready to be used in clinics"
+style = "paraphrase"
+relevant = ["los2026::Conclusion"]
+
+[[query]]
+text = "data leakage segment-wise versus subject-wise split"
+style = "keyword"
+relevant = ["eeg_leakage2026::Data leakage in EEG schizophrenia studies (preprint, not peer reviewed)", "los2026::Risk of bias"]
+
+[[query]]
+text = "why would a model trained on brain recordings look better than it is"
+style = "paraphrase"
+relevant = ["eeg_leakage2026::Data leakage in EEG schizophrenia studies (preprint, not peer reviewed)", "los2026::Risk of bias"]
+
+[[query]]
+text = "mismatch negativity effect size schizophrenia"
+style = "keyword"
+relevant = ["umbricht2005::Mismatch negativity is reduced in schizophrenia"]
+
+[[query]]
+text = "mismatch negativity first episode"
+style = "keyword"
+relevant = ["haigh2016::Mismatch negativity early in the illness"]
+
+[[query]]
+text = "brain response to an unexpected sound"
+style = "paraphrase"
+relevant = ["umbricht2005::Mismatch negativity is reduced in schizophrenia"]
+
+[[query]]
+text = "resting state delta theta alpha power"
+style = "keyword"
+relevant = ["newson2019::Resting EEG patterns in schizophrenia"]
+
+[[query]]
+text = "can frequency band changes diagnose one person"
+style = "paraphrase"
+relevant = ["newson2019::These patterns are not specific"]
+
+[[query]]
+text = "sleep exercise and relaxation to look after yourself"
+style = "paraphrase"
+relevant = ["nimh_caring::Looking after your mental health", "who_anxiety::Self-care alongside treatment"]
+
+[[query]]
+text = "when should I get professional help"
+style = "keyword"
+relevant = ["nimh_caring::When to seek professional help"]
+
+[[query]]
+text = "I have been struggling for a couple of weeks, is it time to see someone"
+style = "paraphrase"
+relevant = ["nimh_caring::When to seek professional help"]
+
+[[query]]
+text = "best diet plan for managing diabetes"
+style = "unanswerable"
+relevant = []
+
+[[query]]
+text = "lithium dose in milligrams for adults"
+style = "unanswerable"
+relevant = []
+
+[[query]]
+text = "how to prepare for a campus placement interview"
+style = "unanswerable"
+relevant = []
+
+[[query]]
+text = "treatment of a fractured wrist"
+style = "unanswerable"
+relevant = []
+
+[[query]]
+text = "autism screening in toddlers"
+style = "unanswerable"
+relevant = []
+
+[[query]]
+text = "which antidepressant is safest in pregnancy"
+style = "unanswerable"
+relevant = []

@@ -8,7 +8,23 @@ export async function printReportElement(element) {
   printRoot.id = PRINT_ROOT_ID;
   const copy = element.cloneNode(true);
   copy.classList.remove('is-printing-report');
-  printRoot.append(copy);
+  const brand = copy.querySelector('.assessment-report__print-brand');
+  if (brand) {
+    printRoot.classList.add('mindful-print-all-in-one');
+    brand.after(copy.querySelector('h2'));
+    // Repeating table edges supply vertical margins without browser headers or footers.
+    const pageStyle = document.createElement('style');
+    pageStyle.media = 'print';
+    pageStyle.textContent = '@page { margin: 0; }';
+    const frame = document.createElement('table');
+    frame.className = 'mindful-print-frame';
+    frame.createTHead().insertRow().insertCell();
+    frame.createTBody().insertRow().insertCell().append(copy);
+    frame.createTFoot().insertRow().insertCell();
+    printRoot.append(pageStyle, frame);
+  } else {
+    printRoot.append(copy);
+  }
   document.body.append(printRoot);
   document.body.classList.add('print-report');
   element.classList.add('is-printing-report');

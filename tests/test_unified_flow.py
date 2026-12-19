@@ -9,7 +9,7 @@ from modules.unified.assessment import InvalidCombinedAssessmentError, run_combi
 
 def valid_submission():
     return {
-        "text": "A synthetic neutral passage with enough words for a test.",
+        "text": "This synthetic neutral passage contains enough words to exercise the combined assessment workflow in testing.",
         "phq9_responses": [0, 0, 0, 0, 0, 0, 0, 0, 1],
         "gad7_responses": [0] * 7,
         "context_answers": {key: options[0] for key, options in CONTEXT_OPTIONS.items()},

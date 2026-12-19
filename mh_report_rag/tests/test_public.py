@@ -349,3 +349,4 @@ def test_totals_written_as_words_are_rejected(text):
     assert any("as a word" in p for p in check_claim(text, [text], slot))
     assert not any("as a word" in p for p in check_claim("Symptoms over two weeks matter.",
                                                          ["Symptoms over two weeks"], slot))
+

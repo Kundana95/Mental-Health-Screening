@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { analyzeUnifiedText, canSubmitUnifiedAssessment, isEligibleAdultAgeGroup, parseCombinedAssessment, parseUnifiedResult, submitUnifiedAssessment, UNIFIED_LABELS, validateUnifiedAssessment, validateUnifiedText } from '../src/lib/unified.js';
+import { analyzeUnifiedText, canSubmitUnifiedAssessment, countUnifiedWords, isEligibleAdultAgeGroup, parseCombinedAssessment, parseUnifiedResult, submitUnifiedAssessment, UNIFIED_LABELS, validateUnifiedAssessment, validateUnifiedText } from '../src/lib/unified.js';
+import { analyzeUnifiedEeg, appendUnifiedEegMarkdown, validateUnifiedEeg } from '../src/lib/unifiedEeg.js';
 import { BIPOLAR_QUESTIONS } from '../src/lib/bipolar.js';
 import { CONTEXT_QUESTIONS } from '../src/lib/questionnaireContent.js';
 import { makeReport } from './report-fixture.js';
+import { individualReport } from './individual-report-fixture.js';
+
+const VALID_TEXT = 'This synthetic passage has exactly fifteen words to exercise all the components of the assessment.';
 
 const result = {
   model_id: 'mh-classifier-final-v1', label: 'depression', title: 'Depression-related community',
@@ -15,7 +19,7 @@ const result = {
 
 function fullPayload() {
   return {
-    text: 'A synthetic passage with enough words to exercise all assessment components.',
+    text: VALID_TEXT,
     phq9_responses: [0, 0, 0, 0, 0, 0, 0, 0, 1],
     gad7_responses: [0, 1, 0, 0, 0, 0, 0],
     context_answers: Object.fromEntries(CONTEXT_QUESTIONS.map(({ key, choices }) => [key, choices[0]])),
@@ -42,10 +46,15 @@ function fullResult() {
   };
 }
 
-test('validates text size and rejects blank input', () => {
+test('requires 15 words and keeps the 4,000 Unicode character limit', () => {
   for (const text of ['', ' \t ', null, 42]) assert.ok(validateUnifiedText(text));
-  assert.equal(validateUnifiedText('x'.repeat(4000)), '');
-  assert.ok(validateUnifiedText('x'.repeat(4001)));
+  const fourteen = VALID_TEXT.split(' ').slice(0, 14).join('\u00a0') + ' ...';
+  assert.equal(countUnifiedWords(fourteen), 14);
+  assert.equal(validateUnifiedText(fourteen), 'Please enter at least 15 words for text analysis.');
+  assert.equal(countUnifiedWords(VALID_TEXT), 15);
+  const atLimit = VALID_TEXT + '🌿'.repeat(4000 - VALID_TEXT.length);
+  assert.equal(validateUnifiedText(atLimit), '');
+  assert.ok(validateUnifiedText(atLimit + '🌿'));
 });
 
 test('adult report submission requires explicit consent while support-only age groups do not', () => {
@@ -65,7 +74,7 @@ test('parses all five category scores and omits unsupported server fields', () =
 });
 
 test('posts text to unified endpoint and accepts response categories and scores', async (t) => {
-  const text = 'Synthetic example only.';
+  const text = VALID_TEXT;
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(result), { status: 200 }));
   assert.deepEqual(await analyzeUnifiedText(text), {
     label: 'depression', scores: result.scores, unclear: false, short_text_warning: false,
@@ -82,7 +91,7 @@ test('rejects invalid input before making a request and sanitizes API failures',
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('{"detail":"private-sentinel"}', { status: 422 }));
   await assert.rejects(analyzeUnifiedText(' '), { kind: 'validation' });
   assert.equal(fetch.mock.callCount(), 0);
-  await assert.rejects(analyzeUnifiedText('synthetic text'), error => error.kind === 'validation' && !error.message.includes('private-sentinel'));
+  await assert.rejects(analyzeUnifiedText(VALID_TEXT), error => error.kind === 'validation' && !error.message.includes('private-sentinel'));
 });
 
 test('page keeps experimental model outputs separate and renders the score-free report', async () => {
@@ -114,16 +123,44 @@ test('validates the included questionnaires and context before combined submissi
   assert.ok(validateUnifiedAssessment({ ...payload, phq9_responses: [0] }));
   assert.ok(validateUnifiedAssessment({ ...payload, context_answers: {} }));
   assert.ok(validateUnifiedAssessment({ ...payload, bipolar_answers: { ...payload.bipolar_answers, Concentration: 9 } }));
-  assert.equal(validateUnifiedAssessment({ ...payload, report_context: { assessment_reason: 'I am exploring the tool' } }), '');
-  assert.ok(validateUnifiedAssessment({ ...payload, report_context: { support_preference: 'not listed' } }));
 });
 
-test('forwards optional report context once, separately from existing questionnaire context', async (t) => {
-  const payload = fullPayload();
-  payload.report_context = { assessment_reason: 'A recent situation prompted me', perceived_daily_impact: 'Daily routines' };
-  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(fullResult()), { status: 200 }));
-  await submitUnifiedAssessment(payload);
-  assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body).report_context, payload.report_context);
+test('sends confirmed settings and anonymized files to the local EEG API and exports its separate findings', async (t) => {
+  const files = [new File(['test'], 'private.JPG'), new File(['test'], 'private.png')];
+  const settings = { sensitivity_uv_per_mm: '8', paper_speed_mm_per_s: '30', page_seconds: '12', montage: 'referential' };
+  assert.ok(validateUnifiedEeg({ files, settings, confirmed: false }));
+  assert.ok(validateUnifiedEeg({ files, settings: { ...settings, page_seconds: '' }, confirmed: true }));
+  assert.equal(validateUnifiedEeg({ files: [], settings: {}, confirmed: false }), '');
+  assert.equal(validateUnifiedEeg({ files, settings, confirmed: true }), '');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    result: 'healthy', message: 'EEG pattern resembles the healthy control research group.',
+    disclaimer: 'Experimental research prototype.',
+    pages_accepted: 1, pages_rejected: 1,
+    pages: [{ accepted: true, reasons: [] }, { accepted: false, reasons: ['image too blurry'] }],
+    report: individualReport('schizophrenia_eeg', 'healthy'), report_markdown: '# Local EEG report',
+  }), { status: 200 }));
+  const eeg = await analyzeUnifiedEeg({ files, settings });
+  const [url, { body }] = fetch.mock.calls[0].arguments;
+  assert.equal(url, '/api/schizophrenia/eeg/analyze');
+  assert.deepEqual(body.getAll('files').map(file => file.name), ['page.jpg', 'page.png']);
+  for (const [key, value] of Object.entries(settings)) assert.equal(body.get(key), value);
+  assert.equal(body.get('external_llm_consent'), 'false');
+  assert.equal(body.has('age_group'), false);
+  assert.equal(body.has('context'), false);
+  const markdown = appendUnifiedEegMarkdown('# Core report\n', eeg);
+  assert.match(markdown, /## Schizophrenia EEG Screening/);
+  assert.match(markdown, /healthy control research group/);
+  assert.match(markdown, /Pages accepted: 1 · Rejected: 1[\s\S]+Page 1 — Accepted[\s\S]+Page 2 — Rejected: image too blurry/);
+  assert.match(markdown, /Model limitations/);
+});
+
+test('retains the core Markdown when EEG is skipped or the service errors', async (t) => {
+  const core = fullResult().report_markdown;
+  assert.equal(appendUnifiedEegMarkdown(core, null), core);
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  const eeg = await analyzeUnifiedEeg({ files: [new File(['test'], 'example.jpeg')], settings: {} });
+  assert.match(eeg.error, /EEG analysis failed \(HTTP 503\)/);
+  assert.ok(appendUnifiedEegMarkdown(core, eeg).startsWith(core.trimEnd()));
 });
 
 test('posts all sections once and preserves the public report, classifier scores, and PHQ safety flag', async (t) => {
@@ -193,7 +230,7 @@ test('incomplete assessment does not reach the endpoint; malformed combined resu
   assert.throws(() => parseCombinedAssessment({}), { kind: 'response' });
 });
 
-test('both result pages expose the backend Markdown with a generic download name', async () => {
+test('All-in-One keeps print and retake while individual depression keeps Markdown', async () => {
   const { reportMarkdownHref } = await import('../src/lib/report.js');
   const href = reportMarkdownHref('# Screening report\nNo score digits here.');
   assert.match(decodeURIComponent(href), /^data:text\/markdown;charset=utf-8,/);
@@ -202,7 +239,10 @@ test('both result pages expose the backend Markdown with a generic download name
   const unifiedPage = await readFile(new URL('../src/pages/UnifiedAssessment.jsx', import.meta.url), 'utf8');
   const downloadComponent = await readFile(new URL('../src/components/ReportDownload.jsx', import.meta.url), 'utf8');
   assert.match(depressionPage, /<ReportDownload markdown=\{results\.reportMarkdown\}/);
-  assert.match(unifiedPage, /<ReportDownload markdown=\{result\.reportMarkdown\}/);
+  assert.match(unifiedPage, /<ReportDownload printOnly \/>/);
+  assert.match(unifiedPage, /Retake All-in-One Assessment/);
+  assert.doesNotMatch(unifiedPage, /screening-result-card/);
+  assert.match(downloadComponent, /\{!printOnly && <a/);
   assert.match(downloadComponent, /download="screening-report\.md"/);
 });
 

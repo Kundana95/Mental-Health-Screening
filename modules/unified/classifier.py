@@ -19,6 +19,8 @@ PREDICTOR_FILE = "mh_predict.py"
 MODEL_ID = "mh-classifier-final-v1"
 LABELS = ("anxiety", "bipolar", "depression", "ordinary", "schizophrenia")
 MAX_TEXT_LENGTH = 4000
+MIN_TEXT_WORDS = 15
+MIN_TEXT_WORDS_MESSAGE = "Please enter at least 15 words for text analysis."
 LIMITATIONS = (
     "Experimental text classification only; this is not a clinical diagnosis.",
     "Scores describe text-category output, not the probability that someone has a disorder.",
@@ -53,6 +55,10 @@ def validate_text(text):
         raise InvalidUnifiedTextError(
             f"Text must contain at most {MAX_TEXT_LENGTH} characters."
         )
+
+
+def meets_minimum_words(text):
+    return sum(any(character.isalnum() for character in part) for part in text.split()) >= MIN_TEXT_WORDS
 
 
 def _verify_bundle(model_directory):

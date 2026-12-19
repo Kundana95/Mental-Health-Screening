@@ -1,10 +1,19 @@
-import { validateBipolarAnswers } from './bipolar.js';
+import { BIPOLAR_CATEGORY_COPY, validateBipolarAnswers } from './bipolar.js';
 import { CONTEXT_QUESTIONS } from './questionnaireContent.js';
 import { parsePublicReport } from './report.js';
-import { validateAllInOneContext } from './individualContext.js';
+import { CLASSIFICATION_COPY } from './schizophrenia.js';
+import { appendUnifiedEegMarkdown, EEG_TITLE } from './unifiedEeg.js';
 
 export const UNIFIED_LABELS = Object.freeze(['anxiety', 'bipolar', 'depression', 'ordinary', 'schizophrenia']);
+export const UNIFIED_LABEL_TITLES = { anxiety: 'Anxiety', bipolar: 'Bipolar', depression: 'Depression', ordinary: 'Ordinary text', schizophrenia: 'Schizophrenia' };
+export const UNIFIED_GLANCE_TITLE = 'Screening Results at a Glance';
+export const UNIFIED_PHRASE_ALERT = [
+  'An automated phrase flag was detected. It is not a safety assessment.',
+  'If you may be in immediate danger, contact local emergency services or someone you trust now.',
+];
 export const UNIFIED_MAX_TEXT_LENGTH = 4000;
+export const UNIFIED_MIN_TEXT_WORDS = 15;
+const MIN_WORDS_MESSAGE = 'Please enter at least 15 words for text analysis.';
 const PHQ9_SEVERITIES = ['Minimal', 'Mild', 'Moderate', 'Moderately severe', 'Severe'];
 const GAD7_SEVERITIES = ['Minimal', 'Mild', 'Moderate', 'Severe'];
 const BIPOLAR_CATEGORIES = ['Bipolar Type 1', 'Bipolar Type 2', 'No Bipolar Indication'];
@@ -29,9 +38,14 @@ export function canSubmitUnifiedAssessment({ complete, ageGroup, consent, busy =
   return complete && !busy && (!isEligibleAdultAgeGroup(ageGroup) || consent === true);
 }
 
+export function countUnifiedWords(text) {
+  return text.split(/[\p{White_Space}\u001c-\u001f]+/u).filter(part => /[\p{L}\p{N}]/u.test(part)).length;
+}
+
 export function validateUnifiedText(text) {
-  if (typeof text !== 'string' || !text.trim()) return 'Enter text before analyzing.';
+  if (typeof text !== 'string') return MIN_WORDS_MESSAGE;
   if (Array.from(text).length > UNIFIED_MAX_TEXT_LENGTH) return 'Use no more than 4,000 characters.';
+  if (countUnifiedWords(text) < UNIFIED_MIN_TEXT_WORDS) return MIN_WORDS_MESSAGE;
   return '';
 }
 
@@ -70,9 +84,6 @@ export function validateUnifiedAssessment(payload) {
   if (validateBipolarAnswers(payload.bipolar_answers)) {
     return 'Answer all ten bipolar items using the listed choices.';
   }
-  if (validateAllInOneContext(payload.report_context ?? {})) {
-    return 'Review the optional personal context answers.';
-  }
   return '';
 }
 
@@ -101,6 +112,35 @@ export function parseCombinedAssessment(payload) {
   return { ...payload, reportMarkdown: payload.report_markdown, report: parsePublicReport(payload.report, 'all_in_one') };
 }
 
+export function unifiedReportRows(result) {
+  const text = result.text_analysis;
+  const questionnaires = result.depression.questionnaire_results;
+  return [
+    ['Multiclass MentalBERT', text.unclear ? text.title : UNIFIED_LABEL_TITLES[text.label]],
+    ['PHQ-9', questionnaires['PHQ-9'].severity],
+    ['GAD-7', questionnaires['GAD-7'].severity],
+    ['Academic Anxiety', 'Not performed'],
+    ['Bipolar', BIPOLAR_CATEGORY_COPY[result.bipolar.category]],
+    ['Schizophrenia text', CLASSIFICATION_COPY[result.schizophrenia_text.category]],
+  ];
+}
+
+export function unifiedReportMarkdown(result, eeg) {
+  const rows = unifiedReportRows(result).map(([label, value]) => `- **${label}**: ${value}`);
+  const alert = result.text_analysis.crisis_flag
+    ? [`**${UNIFIED_PHRASE_ALERT[0]}**`, UNIFIED_PHRASE_ALERT[1], '']
+    : [];
+  const summary = [...alert, `## ${UNIFIED_GLANCE_TITLE}`, '', ...rows].join('\n');
+  const withEeg = eeg
+    ? appendUnifiedEegMarkdown(summary, eeg)
+    : `${summary}\n\n## ${EEG_TITLE}\n\nNot performed\n`;
+  const markdown = result.reportMarkdown;
+  // The server starts its report narrative with an italicized generation note.
+  const afterSupport = markdown.indexOf('\n*');
+  if (afterSupport < 0) return `${markdown.trimEnd()}\n\n${withEeg}`;
+  return `${markdown.slice(0, afterSupport).trimEnd()}\n\n${withEeg}\n${markdown.slice(afterSupport + 1)}`;
+}
+
 export async function submitUnifiedAssessment(payload, { signal } = {}) {
   const invalid = validateUnifiedAssessment(payload);
   if (invalid) {
@@ -113,8 +153,7 @@ export async function submitUnifiedAssessment(payload, { signal } = {}) {
     response = await fetch('/api/unified/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload.report_context && Object.keys(payload.report_context).length
-        ? payload : Object.fromEntries(Object.entries(payload).filter(([key]) => key !== 'report_context'))), signal, cache: 'no-store',
+      body: JSON.stringify(payload), signal, cache: 'no-store',
     });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
@@ -124,8 +163,7 @@ export async function submitUnifiedAssessment(payload, { signal } = {}) {
     throw unavailable;
   }
   if (response.status === 422) {
-    const error = new Error('Some answers are missing or invalid. Review each section and try again.');
-    error.kind = 'validation';
+    const error = await unifiedValidationError(response, 'Some answers are missing or invalid. Review each section and try again.');
     throw error;
   }
   if (response.status === 404) {
@@ -193,9 +231,7 @@ export async function analyzeUnifiedText(text, { signal } = {}) {
     throw unavailable;
   }
   if (response.status === 422) {
-    const error = new Error(SAFE_ERRORS.validation);
-    error.kind = 'validation';
-    throw error;
+    throw await unifiedValidationError(response, SAFE_ERRORS.validation);
   }
   if ([502, 503, 504].includes(response.status)) {
     const error = new Error(SAFE_ERRORS.unavailable);
@@ -215,4 +251,11 @@ export async function analyzeUnifiedText(text, { signal } = {}) {
     invalidResult.kind = 'service';
     throw invalidResult;
   }
+}
+
+async function unifiedValidationError(response, fallback) {
+  const body = await response.json().catch(() => null);
+  const error = new Error(body?.detail === MIN_WORDS_MESSAGE ? MIN_WORDS_MESSAGE : fallback);
+  error.kind = 'validation';
+  return error;
 }

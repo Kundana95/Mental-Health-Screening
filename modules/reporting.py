@@ -16,7 +16,7 @@ if str(_ENGINE_DIRECTORY) not in sys.path:
 # the package's existing import order and avoids a circular import via render.py.
 import mh_report.generation  # noqa: E402,F401
 from mh_report.generation import make_client  # noqa: E402
-from mh_report.generation.llm import LLMError  # noqa: E402
+from mh_report.generation.llm import GeminiClient, LLMError  # noqa: E402
 from mh_report.knowledge.retrieval import Retriever  # noqa: E402
 from mh_report.public import find_numbers  # noqa: E402
 from mh_report.public import PublicReport  # noqa: E402
@@ -93,10 +93,6 @@ def build_screening_report(
         eligible_adult = age_group in {"18–24", "25–34", "35–44", "45 and above"}
         if eligible_adult and external_llm_consent is not True:
             raise ReportGenerationError("consent_required")
-        if eligible_adult:
-            config = get_llm_configuration()
-            if config["provider"] != "gemini" or not config["enabled"]:
-                raise ReportGenerationError("not_configured")
 
     payload = {
         "report_mode": report_mode,
@@ -139,15 +135,20 @@ def build_screening_report(
                 report_mode, bool(external_llm_consent), known_adult,
                 get_llm_configuration()["provider"], get_llm_configuration()["enabled"])
     if external_llm_consent and known_adult and public_data["status"] == "complete":
-        if not get_llm_configuration()["enabled"]:
+        config = get_llm_configuration()
+        if not config["enabled"] or (strict_llm and config["provider"] != "gemini"):
             public_data["external_fallback_reason"] = "not_configured"
-            return public_data
+            return _all_in_one_ai_unavailable(public_data) if strict_llm else public_data
         try:
             llm = make_client()
         except LLMError as error:
             logger.warning("external narrative provider unavailable (error_type=%s)", type(error).__name__)
             public_data["external_fallback_reason"] = "setup_failed"
             llm = None
+        if strict_llm and isinstance(llm, GeminiClient):
+            llm.timeout = min(llm.timeout, 90)
+            llm.max_attempts = 1
+            llm.retry_validation = False
         if llm is not None and llm.external:
             try:
                 from mh_report.generation.full_report import FullNarrativeError, generate_full_report
@@ -183,20 +184,31 @@ def build_screening_report(
                     "experimental_categories": experimental_outputs or {},
                     "limitations": list(public_data["limitations"]),
                 }
-                if report_mode == "all_in_one" and submitted_text:
-                    from modules.schizophrenia.report_themes import reported_text_themes
-                    # Only conservative, locally recognized themes leave the app.
-                    # Never transmit the raw passage or classifier confidence.
-                    from modules.report_themes import broader_reported_themes
+                if strict_llm:
                     facts["self_reported_text_themes"] = broader_reported_themes(submitted_text)
-                    # Experimental classifier labels do not establish personal experiences.
-                    facts.pop("experimental_categories", None)
+                    # Send only the text classifications, with no raw text, scores or EEG data.
+                    facts["experimental_categories"] = {
+                        key: value for key, value in (experimental_outputs or {}).items()
+                        if key in {"multi_category_text", "schizophrenia_text"}
+                    }
                 try:
-                    public_data = generate_full_report(
+                    generated = generate_full_report(
                         public_data, module=report_mode, assessment_facts=facts,
                         context_answers=context_for_llm, retriever=retriever, llm=llm,
                         require_all_sections=strict_llm,
                     )
+                    if strict_llm and (
+                        generated.get("narrative_provider") != "gemini"
+                        or generated.get("generation_mode") not in {
+                            "external_gemini_only", "local_with_external_ai_narrative",
+                        }
+                        or not generated.get("ai_section_numbers")
+                    ):
+                        raise FullNarrativeError(
+                            request_attempted=generated.get("external_request_attempted", False),
+                            reason=generated.get("external_fallback_reason") or "validation_failed",
+                        )
+                    public_data = generated
                     logger.info("external report finished mode=%s fallback=%s",
                                 public_data.get("generation_mode"), public_data.get("external_fallback_reason"))
                     for entry in public_data.get("narrative_audit", []):
@@ -204,29 +216,19 @@ def build_screening_report(
                                     entry["section"], entry["accepted"], entry["rejected"],
                                     ",".join(entry["rejection_codes"]))
                 except FullNarrativeError as error:
-                    logger.warning("external narrative fell back reason=%s", error.reason)
-                    if strict_llm:
-                        raise ReportGenerationError(error.reason, getattr(error, "validation_code", None)) from None
+                    logger.warning("external narrative fell back reason=%s validation_code=%s",
+                                   error.reason, getattr(error, "validation_code", None))
                     public_data["external_request_attempted"] = error.request_attempted
                     public_data["external_fallback_reason"] = error.reason
-            except ReportGenerationError:
-                raise
             except Exception as error:
                 logger.warning("external narrative setup failed (error_type=%s)", type(error).__name__)
-                if strict_llm:
-                    raise ReportGenerationError("provider_error") from None
                 public_data["external_fallback_reason"] = "setup_failed"
 
-    if strict_llm and (
-        public_data.get("generation_mode") != "external_gemini_only"
-        or public_data.get("narrative_provider") != "gemini"
-        or public_data.get("ai_section_numbers") != list(range(1, 8))
-    ):
-        raise ReportGenerationError(public_data.get("external_fallback_reason") or "validation_failed")
+    if strict_llm and public_data["generation_mode"] == "local_only":
+        return _all_in_one_ai_unavailable(public_data)
 
     if strict_llm:
-        # Only the seven validated Gemini sections are narrative content in the
-        # final All-in-One report. Keep deterministic safety and disclosure.
+        # Keep the chosen validated or local layout and the deterministic safety block.
         public_data["overview"] = []
         public_data["patterns"] = []
         public_data["next_steps"] = []
@@ -247,6 +249,20 @@ def build_screening_report(
     if find_numbers(public_data):
         raise RuntimeError("The public report did not pass score-free validation.")
     return public_data
+
+
+def _all_in_one_ai_unavailable(report):
+    reason = report.get("external_fallback_reason")
+    message = "AI report unavailable. Your screening results and safety guidance are shown in this report."
+    if reason == "provider_quota_error":
+        message = "AI report unavailable. Gemini reported a quota or rate limit. Your screening results and safety guidance are shown in this report."
+    report["external_fallback_reason"] = {
+        "provider_quota_error": "provider_http_error",
+        "provider_auth_error": "provider_http_error",
+        "model_unavailable": "provider_http_error",
+    }.get(reason, reason or "setup_failed")
+    report["layout"][0]["claims"].insert(0, {"text": message, "sources": []})
+    return PublicReport.model_validate(report).model_dump(mode="json")
 
 
 def _add_reported_experiences(report, themes):
@@ -303,14 +319,13 @@ def screening_report_for_display(public_data):
     # available to the renderer and print export.
     report.pop("narrative_audit", None)
     if report.get("combined_narrative"):
-        by_id = {ref["id"]: ref for ref in report["references"]}
         report["section_evidence"] = [
             {"section": section["number"], "references": [
-                {"title": _display_reference_title(by_id[source]["title"], report["mode"]),
-                 "url": by_id[source]["url"], "year": by_id[source]["year"],
-                 "limitations": by_id[source]["limitations"]}
-                for source in dict.fromkeys(source for claim in section["claims"] for source in claim["sources"])
-                if source in by_id
+                {"title": _display_reference_title(ref["title"], report["mode"]),
+                 "url": ref["url"], "year": ref["year"], "limitations": ref["limitations"]}
+                for ref in _cited_references(report, {
+                    source for claim in section["claims"] for source in claim["sources"]
+                })
             ]}
             for section in report["layout"]
             if any(claim["sources"] for claim in section["claims"])
@@ -355,8 +370,7 @@ def screening_report_for_display(public_data):
     if report.get("combined_narrative"):
         visible_claims = [claim for section in report["layout"] for claim in section["claims"]]
     visible_source_ids = {source for claim in visible_claims for source in claim.get("sources", [])}
-    report["references"] = [reference for reference in report["references"]
-                            if reference["id"] in visible_source_ids]
+    report["references"] = _cited_references(report, visible_source_ids)
     for node in (report.get("overview", []), report.get("patterns", []),
                  report.get("next_steps", []), report.get("layout", []),
                  report.get("narrative", [])):
@@ -385,11 +399,23 @@ def _strip_claim_sources(node):
 
 
 def _display_reference_title(title, mode):
+    if mode == "all_in_one":
+        return title
     title = re.sub(r"\bPHQ[- ]?9\b", "depression screening measure", title, flags=re.I)
     title = re.sub(r"\bGAD[- ]?7\b", "anxiety screening measure", title, flags=re.I)
     title = re.sub(r"Patient Health Questionnaire[- ]?9", "depression screening measure", title, flags=re.I)
     title = re.sub(r"Generalized Anxiety Disorder[- ]?7", "anxiety screening measure", title, flags=re.I)
     return title
+
+
+def _cited_references(report, source_ids):
+    references = [ref for ref in report["references"] if ref["id"] in source_ids]
+    if report["mode"] != "all_in_one":
+        return references
+    unique = {}
+    for ref in references:
+        unique.setdefault(ref["url"].rstrip("/") or ref["title"].casefold(), ref)
+    return list(unique.values())
 
 
 def _humanize_claim_sources(node, references):
@@ -467,6 +493,7 @@ def _render_user_markdown(report, supplemental_summary=None):
 
     if report.get("combined_narrative") or report.get("generation_mode") == "external_gemini_only" or (report.get("generation_mode") == "local_with_external_ai_narrative"
             and report.get("ai_section_numbers")):
+        cited = {source for section in report["layout"] for claim in section["claims"] for source in claim["sources"]}
         for section in report["layout"]:
             provider = "Gemini" if report.get("narrative_provider") == "gemini" else "External AI"
             origin = (f"{provider}-generated narrative" if report.get("generation_mode") == "external_gemini_only"
@@ -477,14 +504,15 @@ def _render_user_markdown(report, supplemental_summary=None):
             lines.extend(f"- {claim_text(claim)}" for claim in section["claims"])
             if report.get("combined_narrative") and section["number"] != 7:
                 source_ids = {source for claim in section["claims"] for source in claim.get("sources", [])}
-                evidence = [ref for ref in report["references"] if ref["id"] in source_ids]
+                evidence = _cited_references(report, source_ids)
                 if evidence:
                     lines.append("Sources: " + ", ".join(
                         _display_reference_title(ref["title"], report["mode"])
                         for ref in evidence))
             if section["number"] == 7:
                 lines.extend(f"- {item}" for item in report["limitations"])
-                for ref in report["references"]:
+                references = _cited_references(report, cited) if report["mode"] == "all_in_one" else report["references"]
+                for ref in references:
                     title = _display_reference_title(ref["title"], report["mode"])
                     lines.append(f"- [{title}]({ref['url']})")
             lines.append("")

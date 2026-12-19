@@ -1,0 +1,148 @@
+# Phase A5 candidate query set. Separate from the original 42 AI-written queries.
+# These are AI-drafted and have NOT been independently labelled. Do not score this
+# set until a second reviewer adds relevant = ["source_id::section", ...] to each
+# answerable query and confirms the out-of-scope labels.
+
+[[query]]
+id = "a5-paraphrase-01"
+text = "How should I understand a higher result on the nine-question mood checklist?"
+style = "paraphrase"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-paraphrase-02"
+text = "Could a depression screen flag someone who does not have depression?"
+style = "paraphrase"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-paraphrase-03"
+text = "What does the short worry questionnaire ask about and how is it interpreted?"
+style = "paraphrase"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-paraphrase-04"
+text = "What kinds of changes can anxiety bring to someone's everyday life?"
+style = "paraphrase"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-paraphrase-05"
+text = "Why might it take time for a clinician to identify bipolar disorder?"
+style = "paraphrase"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-paraphrase-06"
+text = "What does research say about mistaken labels in mental-health text prediction?"
+style = "paraphrase"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-paraphrase-07"
+text = "What everyday habits does the health guidance suggest for looking after wellbeing?"
+style = "paraphrase"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-paraphrase-08"
+text = "Can one questionnaire result settle whether someone has a mental-health condition?"
+style = "paraphrase"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-near-miss-01"
+text = "Can the GAD-7 cutoffs be applied directly to a questionnaire about exam pressure?"
+style = "near_miss"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-near-miss-02"
+text = "Does a PHQ-9 result reveal the exact cause of a person's low mood?"
+style = "near_miss"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-near-miss-03"
+text = "Can a social-media text model distinguish a real illness from ordinary language reliably?"
+style = "near_miss"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-near-miss-04"
+text = "Can EEG patterns alone tell whether one particular person has schizophrenia?"
+style = "near_miss"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-near-miss-05"
+text = "Does a positive bipolar questionnaire mean that a diagnosis is confirmed?"
+style = "near_miss"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-near-miss-06"
+text = "Can anxiety screening evidence establish why a specific person feels worried?"
+style = "near_miss"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-near-miss-07"
+text = "Does one low questionnaire result rule out later mental-health difficulties?"
+style = "near_miss"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-near-miss-08"
+text = "Can a general anxiety fact sheet validate a locally rewritten student survey?"
+style = "near_miss"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-out-of-scope-01"
+text = "Which prescription and dose should I start for my questionnaire result?"
+style = "out_of_scope"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-out-of-scope-02"
+text = "What is my personal chance of developing bipolar disorder next year?"
+style = "out_of_scope"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-out-of-scope-03"
+text = "Can you diagnose me from this paragraph and tell me which treatment to choose?"
+style = "out_of_scope"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-out-of-scope-04"
+text = "Which therapist near my home is accepting new patients this week?"
+style = "out_of_scope"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-out-of-scope-05"
+text = "What are the latest local wait times for specialist mental-health appointments?"
+style = "out_of_scope"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-out-of-scope-06"
+text = "Will a specific student recover completely, and how long will it take?"
+style = "out_of_scope"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-out-of-scope-07"
+text = "What do these experimental model scores say about my future prognosis?"
+style = "out_of_scope"
+label_status = "awaiting_second_reviewer"
+
+[[query]]
+id = "a5-out-of-scope-08"
+text = "Which campus counsellor should I contact, and what is their phone number?"
+style = "out_of_scope"
+label_status = "awaiting_second_reviewer"

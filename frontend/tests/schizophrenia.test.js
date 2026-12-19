@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { individualReport } from './individual-report-fixture.js';
-import { analyzeText, CLASSIFICATION_COPY, validateText } from '../src/lib/schizophrenia.js';
+import { analyzeText, CLASSIFICATION_COPY, countTextWords, validateText } from '../src/lib/schizophrenia.js';
+
+const VALID_TEXT = 'This synthetic screening passage includes fifteen words for testing the standalone text analysis endpoint safely.';
 
 test('shows the requested message for each existing classification', () => {
   assert.equal(CLASSIFICATION_COPY.schizophrenia_community, 'Text resembles schizophrenia.');
@@ -21,14 +23,23 @@ test('keeps the text form visible above the inline result and resets it on retak
   assert.match(page, /value=\{text\}/, 'the submitted text should remain visible in the input');
   assert.match(page, /function reset\(\)\s*\{[\s\S]*?setText\(''\);[\s\S]*?clearResults\(\);/, 'reset should clear text and results');
   assert.match(page, /function clearResults\(\)\s*\{\s*setTextState\(null\);\s*setEegState\(null\);/, 'reset should clear both classifier results');
+  assert.doesNotMatch(page, /IndividualContextForm/);
+  assert.match(page, /type="submit" disabled=\{busy \|\| Boolean\(textError\)\}/);
+  assert.equal((page.match(/expectedModule="schizophrenia_(?:text|eeg)" printOnly/g) || []).length, 2);
+  assert.match(page, /Retake Screening/);
+  assert.match(page, /body\.append\('external_llm_consent', 'false'\)/);
+  assert.match(page, /<EegReportDetails result=\{eegState\.value\}/);
 });
 
-test('blank and over-limit text are rejected, using Python-compatible Unicode character counts', () => {
+test('requires 15 words and keeps the Python-compatible Unicode character limit', () => {
   for (const text of ['', ' \n\t', null, 42]) assert.ok(validateText(text));
-  assert.ok(validateText('a'.repeat(4001)));
-  assert.equal(validateText('a'.repeat(4000)), '');
-  assert.equal(validateText('🌿'.repeat(4000)), '');
-  assert.ok(validateText('🌿'.repeat(4001)));
+  const short = VALID_TEXT.split(' ').slice(0, 14).join('\u00a0') + ' ...';
+  assert.equal(countTextWords(short), 14);
+  assert.equal(validateText(short), 'Please enter at least 15 words for text screening.');
+  assert.equal(countTextWords(VALID_TEXT), 15);
+  const atLimit = VALID_TEXT + '🌿'.repeat(4000 - VALID_TEXT.length);
+  assert.equal(validateText(atLimit), '');
+  assert.ok(validateText(atLimit + '🌿'));
 });
 
 test('invalid text never reaches the network', async (t) => {
@@ -43,16 +54,16 @@ test('sends optional self-reported context separately from classifier text', asy
     category: 'general_community', model_id: 'test', limitations: [],
     report: individualReport('schizophrenia_text', 'general_community'), report_markdown: '# Report',
   }), { status: 200 }));
-  await analyzeText('synthetic sample passage', { context });
+  await analyzeText(VALID_TEXT, { context });
   assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body), {
-    text: 'synthetic sample passage', context, age_group: null, external_llm_consent: false,
+    text: VALID_TEXT, context, age_group: null, external_llm_consent: false,
   });
 });
 
 for (const category of Object.keys(CLASSIFICATION_COPY)) {
   test(`posts unchanged text and accepts ${category}, exposing only the category`, async (t) => {
     const controller = new AbortController();
-    const text = '  Example paragraph with café and 🌿.  ';
+    const text = `  ${VALID_TEXT} With café and 🌿.  `;
     const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
       category, model_id: 'test', limitations: ['test'],
       report: individualReport('schizophrenia_text', category), report_markdown: '# Synthetic report',
@@ -76,7 +87,7 @@ for (const [status, kind] of [[422, 'validation'], [413, 'validation'], [503, 'u
   [502, 'unavailable'], [504, 'unavailable'], [500, 'service']]) {
   test(`handles HTTP ${status} without exposing server details`, async (t) => {
     t.mock.method(globalThis, 'fetch', async () => new Response('{"detail":"private-sentinel"}', { status }));
-    await assert.rejects(analyzeText('example text'), (error) => {
+    await assert.rejects(analyzeText(VALID_TEXT), (error) => {
       assert.equal(error.kind, kind);
       assert.ok(!error.message.includes('private-sentinel'));
       return true;
@@ -86,19 +97,19 @@ for (const [status, kind] of [[422, 'validation'], [413, 'validation'], [503, 'u
 
 test('network failures show an unavailable state without exposing internal errors', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('private-sentinel'); });
-  await assert.rejects(analyzeText('example text'), (error) => error.kind === 'unavailable' && !error.message.includes('private-sentinel'));
+  await assert.rejects(analyzeText(VALID_TEXT), (error) => error.kind === 'unavailable' && !error.message.includes('private-sentinel'));
 });
 
 test('abort propagates so navigation and timeouts can cancel pending requests', async (t) => {
   const error = new DOMException('Aborted', 'AbortError');
   t.mock.method(globalThis, 'fetch', async () => { throw error; });
-  await assert.rejects(analyzeText('example text'), { name: 'AbortError' });
+  await assert.rejects(analyzeText(VALID_TEXT), { name: 'AbortError' });
 });
 
 test('unknown categories, missing results, and invalid JSON cannot become a general result', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch');
   for (const body of ['{}', 'null', '{"category":"unknown"}', '{"category":"constructor"}', 'not JSON']) {
     fetch.mock.mockImplementation(async () => new Response(body, { status: 200 }));
-    await assert.rejects(analyzeText('example text'), { kind: 'service' });
+    await assert.rejects(analyzeText(VALID_TEXT), { kind: 'service' });
   }
 });

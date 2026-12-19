@@ -3,33 +3,27 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
 from modules.schizophrenia.classifier import (
     MAX_TEXT_LENGTH,
     InvalidTextError,
     ModelsUnavailableError,
     get_classifier,
-    validate_text,
 )
 from modules.individual_reporting import build_individual_model_report, render_individual_model_report
 from modules.assessment_context import validate_individual_context
 
 router = APIRouter(prefix="/api/schizophrenia")
+MIN_TEXT_WORDS = 15
 
 
 class TextAnalysisRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    text: StrictStr = Field(min_length=1, max_length=MAX_TEXT_LENGTH)
+    text: StrictStr = Field(max_length=MAX_TEXT_LENGTH)
     context: dict[str, StrictStr] = Field(default_factory=dict)
     age_group: Literal["Under 18", "18–24", "25–34", "35–44", "45 and above", "Prefer not to say"] | None = None
     external_llm_consent: StrictBool = False
-
-    @field_validator("text")
-    @classmethod
-    def nonblank_text(cls, text):
-        validate_text(text)
-        return text
 
 
 class TextAnalysisResult(BaseModel):
@@ -54,6 +48,9 @@ def classifier_dependency():
 @router.post("/analyze", response_model=TextAnalysisResult)
 def analyze_text(payload: TextAnalysisRequest):
     # Resolve models after body validation so malformed requests always get 422.
+    word_count = sum(any(character.isalnum() for character in word) for word in payload.text.split())
+    if word_count < MIN_TEXT_WORDS:
+        raise HTTPException(status_code=422, detail=f"Please enter at least {MIN_TEXT_WORDS} words for text screening.")
     try:
         context = validate_individual_context("schizophrenia_text", payload.context)
     except ValueError as error:

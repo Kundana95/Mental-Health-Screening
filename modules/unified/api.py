@@ -5,19 +5,20 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
+from pydantic_core import PydanticCustomError
 
 from modules.unified.assessment import InvalidCombinedAssessmentError, run_combined_assessment
 from modules.reporting import ReportGenerationError, render_screening_report_markdown, screening_report_for_display
-from modules.assessment_context import validate_all_in_one_context
 
 from modules.unified.classifier import (
     InvalidUnifiedTextError,
     LABELS,
     LIMITATIONS,
     MAX_TEXT_LENGTH,
+    MIN_TEXT_WORDS_MESSAGE,
     UnifiedModelUnavailableError,
     get_classifier,
-    validate_text,
+    meets_minimum_words,
 )
 
 
@@ -25,14 +26,15 @@ router = APIRouter(prefix="/api/unified")
 logger = logging.getLogger(__name__)
 
 
-class UnifiedAnalysisRequest(BaseModel):
+class UnifiedTextRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    text: StrictStr = Field(min_length=1, max_length=MAX_TEXT_LENGTH)
+    text: StrictStr = Field(max_length=MAX_TEXT_LENGTH)
 
     @field_validator("text")
     @classmethod
-    def nonblank_text(cls, text):
-        validate_text(text)
+    def minimum_words(cls, text):
+        if not meets_minimum_words(text):
+            raise PydanticCustomError("unified_minimum_words", MIN_TEXT_WORDS_MESSAGE)
         return text
 
 
@@ -49,23 +51,14 @@ class UnifiedAnalysisResponse(BaseModel):
     limitations: list[str]
 
 
-class UnifiedFullAssessmentRequest(BaseModel):
+class UnifiedFullAssessmentRequest(UnifiedTextRequest):
     """Complete responses for the compatible questionnaires and shared text."""
 
-    model_config = ConfigDict(extra="forbid")
-    text: StrictStr = Field(min_length=1, max_length=MAX_TEXT_LENGTH)
     phq9_responses: list[StrictInt] = Field(min_length=9, max_length=9)
     gad7_responses: list[StrictInt] = Field(min_length=7, max_length=7)
     context_answers: dict[StrictStr, StrictStr]
-    report_context: dict[StrictStr, StrictStr] = Field(default_factory=dict)
     bipolar_answers: dict[StrictStr, object]
     external_llm_consent: StrictBool = False
-
-    @field_validator("text")
-    @classmethod
-    def nonblank_text(cls, text):
-        validate_text(text)
-        return text
 
 
 class QuestionnaireSummary(BaseModel):
@@ -125,7 +118,7 @@ def classifier_dependency():
 
 
 @router.post("/analyze", response_model=UnifiedAnalysisResponse)
-def analyze_unified_text(payload: UnifiedAnalysisRequest):
+def analyze_unified_text(payload: UnifiedTextRequest):
     classifier = classifier_dependency()
     try:
         result = classifier.analyze(payload.text)
@@ -151,13 +144,7 @@ def analyze_unified_text(payload: UnifiedAnalysisRequest):
 def submit_unified_assessment(payload: UnifiedFullAssessmentRequest):
     """Validate all compatible components and return a separate-results report."""
     try:
-        report_context = validate_all_in_one_context(payload.report_context)
-    except ValueError:
-        raise HTTPException(status_code=422, detail="Some optional context answers are invalid.") from None
-    payload_data = payload.model_dump()
-    payload_data["report_context"] = report_context
-    try:
-        result = run_combined_assessment(**payload_data)
+        result = run_combined_assessment(**payload.model_dump())
         # Scores remain server-side for parity and report generation. The browser
         # receives only the validated interpretation and safety flag.
         public_result = dict(result)
@@ -202,11 +189,6 @@ def submit_unified_assessment(payload: UnifiedFullAssessmentRequest):
             raise HTTPException(
                 status_code=403,
                 detail="Explicit consent is required to generate the All-in-One AI report for an eligible adult.",
-            ) from None
-        if error.reason == "provider_quota_error":
-            raise HTTPException(
-                status_code=503,
-                detail="Gemini's report-generation quota is currently unavailable. No All-in-One report was generated; please try again after quota is restored.",
             ) from None
         raise HTTPException(
             status_code=503,

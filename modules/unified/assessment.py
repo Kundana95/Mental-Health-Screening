@@ -3,9 +3,11 @@
 from modules.assessment_result import build_unified_assessment_result, validate_unified_assessment_submission
 from modules.bipolar.classifier import get_classifier as get_bipolar_classifier, validate_answers
 from modules.schizophrenia.classifier import InvalidTextError, get_classifier as get_schizophrenia_classifier, validate_text as validate_schizophrenia_text
-from modules.unified.classifier import InvalidUnifiedTextError, get_classifier as get_unified_classifier, validate_text
+from modules.unified.classifier import (
+    InvalidUnifiedTextError, MIN_TEXT_WORDS_MESSAGE, get_classifier as get_unified_classifier,
+    meets_minimum_words, validate_text,
+)
 from modules.reporting import build_screening_report, canonical_results_from_assessment
-from modules.assessment_context import validate_all_in_one_context
 
 
 class InvalidCombinedAssessmentError(ValueError):
@@ -14,7 +16,7 @@ class InvalidCombinedAssessmentError(ValueError):
 
 def run_combined_assessment(
     *, text, phq9_responses, gad7_responses, context_answers, bipolar_answers,
-    external_llm_consent=False, report_context=None,
+    external_llm_consent=False,
 ):
     """Run each existing compatible assessment separately and build a report.
 
@@ -23,12 +25,13 @@ def run_combined_assessment(
     """
     try:
         validate_text(text)
+        if not meets_minimum_words(text):
+            raise InvalidUnifiedTextError(MIN_TEXT_WORDS_MESSAGE)
         validate_schizophrenia_text(text)
         validate_unified_assessment_submission(
             phq9_responses, gad7_responses, context_answers
         )
         validated_bipolar = validate_answers(bipolar_answers)
-        report_context = validate_all_in_one_context(report_context)
     except (ValueError, TypeError) as error:
         raise InvalidCombinedAssessmentError(str(error)) from None
 
@@ -55,12 +58,10 @@ def run_combined_assessment(
         canonical_results=canonical_results_from_assessment(depression),
         bipolar_category=bipolar_result["category"],
         experimental_outputs={
-            "multi_category_text": text_result["label"],
+            "multi_category_text": "unclear" if text_result["unclear"] else text_result["label"],
             "schizophrenia_text": schizophrenia_result["category"],
-            "bipolar": bipolar_result["category"],
         },
         external_llm_consent=external_llm_consent,
-        report_context=report_context,
         submitted_text=text,
     )
 
@@ -102,7 +103,6 @@ def run_combined_assessment(
             "This combined result is a screening report, not a diagnosis.",
             "Text-category scores are not clinical probabilities.",
             "The component assessments have different methods and must be interpreted separately.",
-            "EEG image analysis is not included in this combined form; use its separate workflow.",
         ],
         "report": report,
     }

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from api import app
 from modules.assessment_result import CONTEXT_OPTIONS
-from modules.reporting import _generate_public_report
+from modules.reporting import _generate_public_report, _get_retriever
 from mh_report.generation.llm import LLMError
 from mh_report.knowledge.register import load_register
 from modules.unified.classifier import LABELS, LIMITATIONS
@@ -21,15 +21,10 @@ def completed_payload(age_group="18–24"):
     context = {key: choices[0] for key, choices in CONTEXT_OPTIONS.items()}
     context["age_group"] = age_group
     return {
-        "text": "Synthetic text created only to exercise this integration.",
+        "text": "This synthetic text contains enough neutral words to run the combined assessment report integration test.",
         "phq9_responses": [0, 0, 0, 0, 0, 0, 0, 0, 1],
         "gad7_responses": [0, 1, 0, 0, 0, 0, 0],
         "context_answers": context,
-        "report_context": {
-            "assessment_reason": "I am exploring the tool",
-            "perceived_daily_impact": "Studies or work",
-            "support_preference": "Someone to talk with",
-        },
         "bipolar_answers": {
             "Sadness": "Seldom", "Euphoric": "Sometimes", "Exhausted": "Usually",
             "Sleep dissorder": "Seldom", "Mood Swing": "NO", "Aggressive Response": "NO",
@@ -79,10 +74,12 @@ class FakeExternalLLM:
 
     def __init__(self, fail=False):
         self.prompts = []
+        self.system_prompts = []
         self.fail = fail
 
     def generate_json(self, system, prompt):
         self.prompts.append(prompt)
+        self.system_prompts.append(system)
         if self.fail:
             raise LLMError("synthetic provider failure")
         request = json.loads(prompt)
@@ -92,22 +89,20 @@ class FakeExternalLLM:
             sections = [{"title": section["title"], "claims": []} for section in request["sections"]]
             if context and passages:
                 key = "stress_level" if "stress_level" in context else next(iter(context))
-                intro_key = "assessment_reason" if "assessment_reason" in context else key
-                sections[0]["claims"] = [{"text": f"Your reason for taking part was {context[intro_key]}.",
-                                           "context_fields": [intro_key]}]
+                sections[0]["claims"] = [{"text": f"You described your current stress as {context[key]}.",
+                                           "context_fields": [key]}]
                 sections[1]["claims"] = [{"text": f"You described {context[key]} stress alongside reported worry in the anxiety-related responses.",
                                          "context_fields": [key], "assessment_result": True}]
                 sections[2]["claims"] = [{"text": f"Your stress level was {context[key]}.",
                                          "context_fields": [key]}]
-                sections[3]["claims"] = [{"text": "You reported an impact on studies or work.",
-                                         "context_fields": ["perceived_daily_impact"]}]
-                support_key = "support_preference" if "support_preference" in context else key
-                sections[4]["claims"] = [{"text": f"Because you prefer {context[support_key]}, consider a consistent sleep schedule and reduced screen light before bed.",
-                                         "context_fields": [support_key], "passages": [passages[0]["label"]]},
+                sections[3]["claims"] = [{"text": f"You reported {context[key]} stress. Its impact is unclear.",
+                                         "context_fields": [key], "assessment_result": True}]
+                sections[4]["claims"] = [{"text": "Consider a consistent sleep schedule and reduced screen light before bed.",
+                                         "context_fields": ["sleep_quality"], "passages": [passages[0]["label"]]},
                                         {"text": "For worry, try a relaxing breathing exercise.",
                                          "context_fields": [key], "passages": [passages[0]["label"]]}]
-                sections[5]["claims"] = [{"text": f"You indicated that {context[support_key]} may be a helpful form of support.",
-                                           "context_fields": [support_key]}]
+                sections[5]["claims"] = [{"text": "Seek support for worry.",
+                                           "assessment_result": True}]
                 refs = request["sections"][6]["evidence"]
                 if refs:
                     sections[6]["claims"] = [{"text": "The evidence notes " + refs[0]["text"][:180],
@@ -153,9 +148,8 @@ def assert_markdown_has_no_unapproved_digits(markdown):
     headings = ("## Mental Health Assessment Overview",)
     starts = [markdown.find(heading) for heading in headings if markdown.find(heading) >= 0]
     body = markdown[min(starts):] if starts else markdown
-    # Source URLs can legitimately contain years or numeric identifiers. The
-    # score-free assertion applies to the report text, not citation destinations.
-    body = re.sub(r"\]\(https?://[^)]+\)", "]", body)
+    # Bibliography titles and URLs are citation metadata, not report claims.
+    body = re.sub(r"^Sources: .*\n|^- \[.+\]\(https?://[^)]+\)\n", "", body, flags=re.M)
     assert not re.search(r"\d", body), body
 
 
@@ -195,12 +189,33 @@ class TestStage4Integration(unittest.TestCase):
     def test_all_in_one_returns_seven_sections_and_keeps_models_separate(self):
         payload = completed_payload()
         payload["external_llm_consent"] = True
-        llm = FakeExternalLLM()
+
+        class ExtraCitationLLM(FakeExternalLLM):
+            def generate_json(self, system, prompt):
+                draft = json.loads(super().generate_json(system, prompt))
+                draft["sections"][4]["claims"][0]["passages"].append("P5_2")
+                return json.dumps(draft)
+
+        llm = ExtraCitationLLM()
         unified, schizophrenia, bipolar = fake_unified(), fake_schizophrenia(), fake_bipolar()
+        retriever = _get_retriever()
+        retrieve = retriever.search
+
+        def search_with_unrelated_passage(query, **options):
+            found = retrieve(query, **options)
+            if query.startswith("mental health self care") and found.passages:
+                unrelated = found.passages[0].model_copy(update={
+                    "source_id": "nimh_depression",
+                    "text": "Walking and exercise are forms of physical activity.",
+                })
+                return found.model_copy(update={"passages": [found.passages[0], unrelated, *found.passages[1:]]})
+            return found
+
         with patch("modules.unified.assessment.get_unified_classifier", return_value=unified), \
                 patch("modules.unified.assessment.get_schizophrenia_classifier", return_value=schizophrenia), \
                 patch("modules.unified.assessment.get_bipolar_classifier", return_value=bipolar), \
                 patch("modules.reporting.make_client", return_value=llm), \
+                patch.object(retriever, "search", side_effect=search_with_unrelated_passage) as search, \
                 patch("modules.reporting._generate_public_report", wraps=_generate_public_report) as generator:
             response = self.client.post("/api/unified/submit", json=payload)
 
@@ -215,15 +230,15 @@ class TestStage4Integration(unittest.TestCase):
         self.assertTrue(result["depression"]["safety_flags"]["question_9"])
         self.assertTrue(report["safety"]["urgent"])
         self.assertEqual(find_numbers(report), [])
-        self.assertNotIn("PHQ-9", str(report))
-        self.assertNotIn("GAD-7", str(report))
+        self.assertFalse(any(re.search(r"\b(?:PHQ-9|GAD-7)\b", claim["text"])
+                             for section in report["layout"] for claim in section["claims"]))
         self.assertTrue(report["references"])
         self.assertTrue(result["report_markdown"].startswith("# Mindful screening report"))
         self.assertIn("## Emotional and Psychological Well-being", result["report_markdown"])
         self.assertIn("## Evidence and References", result["report_markdown"])
-        self.assertNotIn("PHQ-9", result["report_markdown"])
-        self.assertNotIn("GAD-7", result["report_markdown"])
         assert_markdown_has_no_unapproved_digits(result["report_markdown"])
+        self.assertTrue(any("uncontrollable worry" in call.args[0] for call in search.call_args_list))
+        self.assertIn("text classification limitations", search.call_args_list[-1].args[0])
         self.assertNotIn("total_score", response.text)
         self.assertNotIn("/ 27", response.text)
         self.assertNotIn("/ 21", response.text)
@@ -242,12 +257,18 @@ class TestStage4Integration(unittest.TestCase):
         )
         for title in expected_titles:
             self.assertIn(f"## {title}", result["report_markdown"])
+        records = {record.url: record.title for record in load_register().values()}
+        self.assertEqual(len(report["references"]), len({ref["url"] for ref in report["references"]}))
         for reference in report["references"]:
-            self.assertIn(reference["title"], result["report_markdown"])
+            self.assertEqual(reference["title"], records[reference["url"]])
+            self.assertEqual(result["report_markdown"].count(f"[{reference['title']}]({reference['url']})"), 1)
             self.assertNotIn("id", reference)
+        self.assertNotIn(load_register()["nimh_depression"].title,
+                         [ref["title"] for entry in report["section_evidence"]
+                          if entry["section"] == 5 for ref in entry["references"]])
         self.assertNotRegex(str(report), r"\bP[1-7]_[1-3]\b")
 
-    def test_contradictory_generated_severity_is_rejected_without_local_report(self):
+    def test_contradictory_generated_severity_returns_local_results_and_safety(self):
         payload = completed_payload()
         payload["external_llm_consent"] = True
         llm = ContradictoryExternalLLM()
@@ -257,13 +278,62 @@ class TestStage4Integration(unittest.TestCase):
                 patch("modules.reporting._get_retriever", return_value=EmptyStageRetriever()), \
                 patch("modules.reporting.make_client", return_value=llm):
             response = self.client.post("/api/unified/submit", json=payload)
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["detail"], "Unable to generate your AI report at this time. Please try again.")
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(result["report"]["generation_mode"], "local_only")
+        self.assertTrue(result["report"]["safety"]["urgent"])
+        self.assertEqual(result["text_analysis"]["label"], "ordinary")
         self.assertEqual(len(llm.prompts), 1)
         self.assertNotIn("Your depression screening is severe.", response.text)
-        self.assertNotIn("Local guidance", response.text)
+        self.assertIn("AI report unavailable", result["report_markdown"])
 
-    def test_all_in_one_context_is_sent_as_report_context_and_returned_without_raw_scores(self):
+    def test_partial_gemini_report_uses_local_guidance_for_rejected_claim(self):
+        class PartialDraft(FakeExternalLLM):
+            discard_invalid_claims = True
+
+            def generate_json(self, system, prompt):
+                draft = json.loads(super().generate_json(system, prompt))
+                draft["sections"][3]["claims"] = [{
+                    "text": "Your depression screening is severe.",
+                    "assessment_result": True,
+                }]
+                return json.dumps(draft)
+
+        payload = completed_payload()
+        payload["external_llm_consent"] = True
+        llm = PartialDraft()
+        with patch("modules.unified.assessment.get_unified_classifier", return_value=fake_unified()), \
+                patch("modules.unified.assessment.get_schizophrenia_classifier", return_value=fake_schizophrenia()), \
+                patch("modules.unified.assessment.get_bipolar_classifier", return_value=fake_bipolar()), \
+                patch("modules.reporting.make_client", return_value=llm):
+            response = self.client.post("/api/unified/submit", json=payload)
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(len(llm.prompts), 1)
+        self.assertEqual(result["report"]["generation_mode"], "local_with_external_ai_narrative")
+        self.assertEqual(result["report"]["ai_section_numbers"], [1, 2, 3, 5, 6, 7])
+        self.assertTrue(result["report"]["safety"]["urgent"])
+        self.assertNotIn("Your depression screening is severe.", response.text)
+        self.assertIn("Local guidance", result["report_markdown"])
+
+    def test_gemini_quota_returns_local_results_and_explicit_notice(self):
+        payload = completed_payload()
+        payload["external_llm_consent"] = True
+        llm = FakeExternalLLM()
+        with patch("modules.unified.assessment.get_unified_classifier", return_value=fake_unified()), \
+                patch("modules.unified.assessment.get_schizophrenia_classifier", return_value=fake_schizophrenia()), \
+                patch("modules.unified.assessment.get_bipolar_classifier", return_value=fake_bipolar()), \
+                patch("modules.reporting.make_client", return_value=llm), \
+                patch.object(llm, "generate_json", side_effect=LLMError("quota", reason="provider_quota_error")) as generate:
+            response = self.client.post("/api/unified/submit", json=payload)
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(result["report"]["generation_mode"], "local_only")
+        self.assertTrue(result["report"]["safety"]["urgent"])
+        self.assertIn("AI report unavailable. Gemini reported a quota or rate limit.", result["report_markdown"])
+        generate.assert_called_once()
+
+    def test_all_in_one_report_uses_questionnaire_context_only(self):
         payload = completed_payload()
         payload["phq9_responses"] = [0] * 9
         payload["external_llm_consent"] = True
@@ -278,12 +348,11 @@ class TestStage4Integration(unittest.TestCase):
         layout = {section["number"]: section for section in result["report"]["layout"]}
         self.assertTrue(result["report"]["external_request_attempted"])
         self.assertEqual(result["report"]["generation_mode"], "external_gemini_only")
-        self.assertIn("I am exploring the tool", str(layout[1]))
-        self.assertIn("studies or work", str(layout[4]).lower())
-        self.assertIn("someone to talk with", str(layout[5]).lower())
-        self.assertIn("I am exploring the tool", " ".join(llm.prompts))
-        self.assertIn("Studies or work", " ".join(llm.prompts))
-        self.assertIn("Someone to talk with", " ".join(llm.prompts))
+        self.assertIn("impact is unclear", str(layout[4]))
+        sent_context = json.loads(llm.prompts[0])["self_reported_context"]
+        self.assertEqual(sent_context["stress_level"], payload["context_answers"]["stress_level"])
+        for field in ("assessment_reason", "perceived_daily_impact", "support_preference"):
+            self.assertNotIn(field, sent_context)
 
     def test_all_in_one_adult_opt_in_uses_one_fake_provider_call_and_keeps_scores_private(self):
         payload = completed_payload()
@@ -297,6 +366,13 @@ class TestStage4Integration(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(llm.prompts), 1)
         self.assertNotIn(payload["text"], llm.prompts[0])
+        facts = json.loads(llm.prompts[0])["fixed_screening_output"]
+        self.assertEqual(facts["experimental_categories"], {
+            "multi_category_text": "ordinary", "schizophrenia_text": "general_community",
+        })
+        self.assertEqual([result["area"] for result in facts["questionnaire_results"]],
+                         ["depression-related", "anxiety-related"])
+        self.assertIn("Leave Academic Anxiety and EEG out of the narrative", llm.system_prompts[0])
         result = response.json()
         self.assertTrue(result["report"]["external_request_attempted"])
         self.assertEqual(result["report"]["generation_mode"], "external_gemini_only")

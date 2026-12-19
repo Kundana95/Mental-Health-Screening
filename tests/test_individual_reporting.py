@@ -37,10 +37,23 @@ class TestIndividualModelReports(unittest.TestCase):
                      "If I hear voices, I will call someone.", "The character hears voices."):
             self.assertEqual(reported_text_themes(text), [])
 
-    def test_consented_text_report_sends_only_themes_and_keeps_local_observations(self):
-        generated = {"references": [], "sections": [
-            {"status": "supported", "claims": [{"text": "A generated explanation.", "sources": []}]}
-            for _ in range(7)]}
+    def test_consented_text_report_keeps_the_classification_and_cites_accepted_guidance(self):
+        generated = {
+            "references": [
+                {"id": "care", "title": "Caring for Your Mental Health", "url": "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health"},
+                {"id": "unused", "title": "Unused source", "url": "https://example.com"},
+            ],
+            "sections": [{"status": "not_enough_information", "claims": []} for _ in range(7)],
+        }
+        generated["sections"][0] = {
+            "status": "supported", "claims": [{"text": "A generated explanation.", "sources": ["unused"]}],
+        }
+        generated["sections"][4] = {
+            "status": "supported", "claims": [{
+                "text": "For the sleep difficulties you describe, consider keeping a consistent sleep schedule.",
+                "sources": ["care"],
+            }],
+        }
         with patch("modules.reporting.get_llm_configuration", return_value={"enabled": True}), \
                 patch("modules.reporting._get_retriever", return_value=object()), \
                 patch("mh_report.generation.make_client", return_value=Mock(external=True)), \
@@ -51,9 +64,37 @@ class TestIndividualModelReports(unittest.TestCase):
         facts = generate.call_args.kwargs["assessment_facts"]
         self.assertEqual(facts["self_reported_text_themes"], ["hearing voices", "sleep difficulties"])
         self.assertNotIn("I hear voices and cannot sleep.", str(generate.call_args))
+        self.assertEqual(report["result_label"], "General-community research text")
+        self.assertIn("MentalBERT V6", report["sections"][0]["text"])
         self.assertIn("hearing voices", report["sections"][2]["text"])
-        self.assertNotIn("generated explanation", report["sections"][2]["text"])
+        self.assertIn("consistent sleep schedule", report["sections"][4]["text"])
+        self.assertEqual([source["title"] for source in report["references"]], ["Caring for Your Mental Health"])
+        self.assertNotIn("optional answers", str(report))
         self.assertEqual(report["generation_mode"], "local_with_external_ai_narrative")
+
+    def test_consented_text_without_a_recognized_theme_can_receive_research_explanation(self):
+        generated = {
+            "references": [{"id": "research", "title": "Research methods", "url": "https://example.com"}],
+            "sections": [{"status": "not_enough_information", "claims": []} for _ in range(7)],
+        }
+        generated["sections"][2] = {
+            "status": "supported",
+            "claims": [{"text": "Research-text classification has limitations.", "sources": ["research"]}],
+        }
+        paragraph = "I visited the library and organized my notes for a project before walking home in the afternoon."
+        with patch("modules.reporting.get_llm_configuration", return_value={"enabled": True}), \
+                patch("modules.reporting._get_retriever", return_value=object()), \
+                patch("mh_report.generation.make_client", return_value=Mock(external=True)), \
+                patch("mh_report.generation.full_report.generate_full_report", return_value=generated) as generate:
+            report = build_individual_model_report(
+                "schizophrenia_text", "general_community", submitted_text=paragraph,
+                age_group="18–24", external_llm_consent=True,
+            )
+        self.assertEqual(generate.call_args.kwargs["assessment_facts"]["self_reported_text_themes"], [])
+        self.assertNotIn(paragraph, str(generate.call_args))
+        self.assertEqual(report["generation_mode"], "local_with_external_ai_narrative")
+        self.assertEqual(report["category"], "general_community")
+        self.assertEqual(report["sections"][2]["text"], "Research-text classification has limitations.")
 
     def test_each_supported_model_result_gets_seven_score_free_sections(self):
         cases = (

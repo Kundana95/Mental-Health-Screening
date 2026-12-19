@@ -24,9 +24,20 @@ class TestGeminiReportProvider(unittest.TestCase):
         config = json.loads(request.data)["generationConfig"]
         self.assertEqual(result, '{"sections": []}')
         self.assertIn("responseJsonSchema", config)
+        self.assertNotIn("thinkingConfig", config)
         self.assertEqual(config["responseMimeType"], "application/json")
         self.assertNotIn("synthetic-key", request.full_url)
         self.assertEqual(request.get_header("X-goog-api-key"), "synthetic-key")
+
+    def test_low_thinking_is_sent_only_when_requested(self):
+        client = GeminiClient(model="gemini-3.5-flash", api_key="synthetic-key")
+        client.thinking_level = "low"
+        reply = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+        with patch("urllib.request.urlopen", return_value=body(reply)) as send:
+            client.generate_json("system", "{}")
+        config = json.loads(send.call_args.args[0].data)["generationConfig"]
+        self.assertEqual(config["thinkingConfig"], {"thinkingLevel": "low"})
+        send.assert_called_once()
 
     def test_safe_failure_reasons(self):
         error = urllib.error.HTTPError("https://example.invalid", 403, "synthetic-key", {}, None)
